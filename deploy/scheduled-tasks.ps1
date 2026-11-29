@@ -4,7 +4,8 @@ $App = 'E:\glessgroupfastapi'
 $TaskFolder = '\GlessAPI\'
 
 $Jobs = @(
-    @{ Name = 'Активация менеджеров call-центра'; Path = '/api/v1/activatemanagersonday'; At = '01:00' }
+    @{ Name = 'Активация менеджеров call-центра'; Path = '/api/v1/activatemanagersonday'; At = '01:00' },
+    @{ Name = 'Разбор выгрузки из 1С в базу данных'; Path = '/api/v1/syncproducts'; At = '00:00' }
 )
 
 foreach ($job in $Jobs) {
