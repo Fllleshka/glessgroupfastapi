@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     schedule_folder: str = Field(validation_alias="SCHEDULEFOLDER")
     schedule_password: SecretStr = Field(validation_alias="EXCELPASSWORDMAINFILE")
 
+    # Данные по разборке деталей из 1С
+    products_file: str = Field(validation_alias="PRODUCTSFILE")
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

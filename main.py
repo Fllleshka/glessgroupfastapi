@@ -11,6 +11,9 @@ from functions.startfunctions import lifespan, createdirs, staticdir
 from routers.checkstatus import check_status
 # Импорт роутера для call центра
 from routers.callcenter import call_center
+# Импорт роутера для синронизации данных из 1С
+from routers.products import products
+
 '''
 # Импорт роутера для проверки актуальности файлов
 from routers.uptodatefiles import uptodatefiles
@@ -33,6 +36,7 @@ def routers(app: FastAPI) -> None:
     # Подключаем роутеры
     app.include_router(check_status, prefix="/api/v1", tags=["CheckStatus"])
     app.include_router(call_center, prefix="/api/v1", tags=["CallCenter"])
+    app.include_router(products, prefix="/api/v1", tags=["Products"])
     '''
     app.include_router(uptodatefiles, prefix="/api/v1", tags=["UpToDatesFiles"])
     app.include_router(uptodatefilesin1c, prefix="/api/v1", tags=["UpToDatesFilesIn1C7.3"])

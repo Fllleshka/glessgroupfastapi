@@ -1,0 +1,33 @@
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+from datetime import date
+import xml.etree.ElementTree as ET
+
+from database.engine import get_products_session
+from services.products import sync_products_from_file, ProductsSyncAbortedError
+from schemas.modelresponse import SyncProductsResponse
+from services.smb import SmbFileNotFoundError, SmbUnavailableError
+
+
+# Объявления роутера
+products = APIRouter()
+# Объявление логгера
+logger = logging.getLogger(__name__)
+
+@products.post("/syncproducts", response_model=SyncProductsResponse, summary="Импорт данных из файла tovar_out_new.xml")
+def syncproducts(session: Session = Depends(get_products_session)):
+    today = date.today()
+    try:
+        result = sync_products_from_file(session, today)
+        return result
+    except (SmbFileNotFoundError, SmbUnavailableError) as e:
+        logger.exception("Файл с данными из 1С недоступен")
+        raise HTTPException(status_code=503, detail=str(e)) from e
+    except ProductsSyncAbortedError as e:
+        logger.exception("Синхронизация отменена: в выгрузке слишком мало деталей")
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except ET.ParseError as e:
+        logger.exception("Ошибка в файле из 1С")
+        raise HTTPException(status_code=500, detail=str(e)) from e

@@ -21,3 +21,9 @@ class ScheduleResponse(BaseModel):
     year: int
     month: int
     schedule: dict[str, list[str]]
+
+class SyncProductsResponse(BaseModel):
+    created: int
+    updated: int
+    unchanged: int
+    lost: int
