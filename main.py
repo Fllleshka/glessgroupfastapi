@@ -13,6 +13,8 @@ from routers.checkstatus import check_status
 from routers.callcenter import call_center
 # Импорт роутера для синронизации данных из 1С
 from routers.products import products
+# Импорт роутера создания прайс-листов
+from routers.pricelists import pricelists
 
 '''
 # Импорт роутера для проверки актуальности файлов
@@ -37,6 +39,7 @@ def routers(app: FastAPI) -> None:
     app.include_router(check_status, prefix="/api/v1", tags=["CheckStatus"])
     app.include_router(call_center, prefix="/api/v1", tags=["CallCenter"])
     app.include_router(products, prefix="/api/v1", tags=["Products"])
+    app.include_router(pricelists, prefix="/api/v1", tags=["Прайс листы"])
     '''
     app.include_router(uptodatefiles, prefix="/api/v1", tags=["UpToDatesFiles"])
     app.include_router(uptodatefilesin1c, prefix="/api/v1", tags=["UpToDatesFilesIn1C7.3"])
@@ -54,7 +57,7 @@ def mainapp() -> FastAPI:
     app = FastAPI(
         title="GlessGroup FastApi",
         description="Документация для сервиса GlessGroup.",
-        version="1.3.1",
+        version="1.4.0",
         docs_url="/documentation",
         lifespan=lifespan)
 

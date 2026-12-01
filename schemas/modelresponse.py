@@ -27,3 +27,7 @@ class SyncProductsResponse(BaseModel):
     updated: int
     unchanged: int
     lost: int
+
+class DromPricelistsResponse(BaseModel):
+    in_stock: int
+    on_request: int

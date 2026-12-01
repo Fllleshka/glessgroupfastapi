@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # Данные по разборке деталей из 1С
     products_file: str = Field(validation_alias="PRODUCTSFILE")
 
+    # Работа с прайс-листами
+    pricelists_folder: str = Field(validation_alias="PRICELISTSFOLDER")
+    photos_folder: str = Field(validation_alias="PHOTOFOLDER")
+    photos_url: str = Field(validation_alias="PHOTOURL")
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

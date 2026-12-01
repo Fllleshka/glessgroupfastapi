@@ -14,7 +14,8 @@ from dates import datesfordrom
 # Импорт класса для оповещения отвественных
 # Импорт функций для работы с cookies
 from functions.selenium_drom import *
-# Объявления роутер для работы с AvitoAPI
+
+# Объявления роутер для работы с DROM
 drom = APIRouter()
 
 # Ручка для вычисления баланса Дром

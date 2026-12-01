@@ -16,7 +16,10 @@ products = APIRouter()
 # Объявление логгера
 logger = logging.getLogger(__name__)
 
-@products.post("/syncproducts", response_model=SyncProductsResponse, summary="Импорт данных из файла tovar_out_new.xml")
+# Ручка актуализации данных в базу из файла выгрузки 1С
+@products.post("/syncproducts",
+               response_model=SyncProductsResponse,
+               summary="Импорт данных из файла tovar_out_new.xml")
 def syncproducts(session: Session = Depends(get_products_session)):
     today = date.today()
     try:
