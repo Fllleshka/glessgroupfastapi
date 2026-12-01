@@ -1,7 +1,5 @@
 import datetime
 import logging
-import xml.etree.ElementTree as ET
-import tqdm
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -10,8 +8,6 @@ from database.engine import get_products_session
 from services.drom import create_drom_pricelists
 from schemas.modelresponse import DromPricelistsResponse
 
-from functions.database import *
-from functions.exportfiles import insertdatesinxmldrom
 
 # Объявления роутер для работы с прайс-листами
 pricelists = APIRouter()
