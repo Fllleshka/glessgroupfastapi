@@ -24,6 +24,7 @@ def syncproducts(session: Session = Depends(get_products_session)):
     today = date.today()
     try:
         result = sync_products_from_file(session, today)
+        logger.info(f"Выгрузка 1С загружена в базу: создано: {result.created} | изменено: {result.updated} | без изменений: {result.unchanged} | пропало: {result.lost}")
         return result
     except (SmbFileNotFoundError, SmbUnavailableError) as e:
         logger.exception("Файл с данными из 1С недоступен")

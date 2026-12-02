@@ -90,11 +90,11 @@ def offline_user_call_center(user_id: int, session: Session = Depends(get_users_
 # Без входных аргументов
 @call_center.get("/receivingdatesfromexcel", response_model=ScheduleResponse, summary="Получение данных из Excel")
 def receiving_dates_from_excel(year: int | None = None, month: int | None = Query(default=None, ge=1, le=12)):
-    logger.info(f"Вызван метод [Получение данных из Excel]")
     today = date.today()
     year = year or today.year
     month = month or today.month
     schedule = get_schedule_or_http_error(year, month)
+    logger.info(f"График прочитан: {year}-{month:02d} | сотрудников: {len(schedule)}")
     return ScheduleResponse(
         year=year,
         month=month,
@@ -104,7 +104,6 @@ def receiving_dates_from_excel(year: int | None = None, month: int | None = Quer
 # Без входных аргументов
 @call_center.post("/activatemanagersonday", response_model=ActivationResponse, summary="Активация менеджеров на сегодня")
 def activate_managers_on_day(session: Session = Depends(get_users_session)):
-    logger.info(f"Вызван метод [Активация менеджеров на сегодня]")
     # Выясняем текущий день
     today = date.today()
 
@@ -132,6 +131,10 @@ def activate_managers_on_day(session: Session = Depends(get_users_session)):
                 status=status,
                 ok = ok
             ))
+    enabled = sum(1 for r in results if r.ok and r.status == "ONLINE")
+    disabled = sum(1 for r in results if r.ok and r.status == "OFFLINE")
+    errors = sum(1 for r in results if not r.ok)
+    logger.info(f"Активация менеджеров завершена: включено: {enabled} | выключено: {disabled} | нет в графике: {len(not_in_schedule)} | ошибок: {errors}")
     return ActivationResponse(
         date=today,
         results=results,

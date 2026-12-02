@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 def createpricelistdrom(session: Session = Depends(get_products_session)):
     try:
         in_stock, on_request = create_drom_pricelists(session, datetime.datetime.now())
+        logger.info(f"Прайс-листы Дрома сформированы: в наличии: {in_stock} | под заказ: {on_request}")
         return DromPricelistsResponse(
             in_stock=in_stock,
             on_request=on_request)
