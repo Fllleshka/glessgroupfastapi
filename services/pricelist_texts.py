@@ -56,3 +56,5 @@ NO_DESCRIPTION_PHRASE_2GIS = (  "Описание к этой запчасти �
 SUPPLIER_NAME = "ИП Секачёв Станислав Юрьевич"
 SUPPLIER_INN = "550200540834"
 SUPPLIER_ADDRESS = "г. Омск, ул. Лизы Чайкиной, д.7к3"
+
+VK_NO_DESCRIPTION = "Описание пока не добавлено"

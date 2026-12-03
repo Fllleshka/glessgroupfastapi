@@ -1,18 +1,17 @@
 from datetime import datetime
 
-import pytest
-
 from services.tests import factories
 from services.vk import build_vk_offer, build_vk_pricelist
-from services.pricelist_texts import NO_DESCRIPTION_PHRASE
-from services.pricelists import ON_REQUEST, load_active_products
+from services.pricelist_texts import VK_NO_DESCRIPTION
+from services.pricelists import ON_REQUEST
 from services import vk
+from services.vk import CONTRACT_VENDOR
 
 # Тест создания позиции
 def test_vk_offer():
 
     product = factories.make_product({
-        "name_internet": "Ступица Mazda 6",
+        "name": "Ступица Mazda 6",
         "producer": "Mazda",
         "number": "GJ6A-33-04X"
     })
@@ -37,7 +36,7 @@ def test_vk_offer_minimal():
     assert offer.findtext("vendor") is None
     assert offer.find("param[@name='Каталожный номер']") is None
     assert offer.find("param[@name='Состояние']").text == "Новый"
-    assert offer.findtext("description") == NO_DESCRIPTION_PHRASE
+    assert offer.findtext("description") == VK_NO_DESCRIPTION
 
 # Тест создания прайс-листа
 def test_build_vk_pricelist():
@@ -85,3 +84,11 @@ def test_build_vk_pricelist_limit(monkeypatch, caplog):
     active_products = [o.get("id") for o in offers]
     assert active_products == ["100", "200"]
     assert "обрезан" in caplog.text
+
+# Тест производителя контракт
+def test_vk_offer_contract_vendor():
+    product = factories.make_product({"producer": "Контракт"})
+
+    offer = build_vk_offer(product, [])
+
+    assert offer.findtext("vendor") == CONTRACT_VENDOR

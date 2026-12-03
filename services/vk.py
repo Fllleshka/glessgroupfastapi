@@ -6,13 +6,15 @@ from sqlalchemy.orm import Session
 
 from config import get_settings
 from database.models import Products
-from services.pricelist_texts import NO_DESCRIPTION_PHRASE
+from services.pricelist_texts import VK_NO_DESCRIPTION
 from services.pricelists import build_photo_index, add_field, write_xml
 from services.pricelists import format_amount, load_active_products
 from services.pricelists import SERVICE, ON_REQUEST
 
 VK_FILE = "vkontakte_new.yml"
 VK_MAX_OFFERS = 15000
+CONTRACT_PRODUCER = "Контракт"
+CONTRACT_VENDOR = "MAZDA"
 
 logger = logging.getLogger(__name__)
 
@@ -21,10 +23,14 @@ def build_vk_offer(product: Products, photo_urls: list[str]) -> ET.Element:
     # Номер в 1С
     offer = ET.Element("offer", id = str(product.id_in_1c), available = "true")
     # Название
-    add_field(offer, "name", product.name_internet or product.name)
+    add_field(offer, "name", product.name)
     # Производитель
-    if product.producer:
-        add_field(offer, "vendor", product.producer)
+    if product.producer == CONTRACT_PRODUCER:
+        vendor = CONTRACT_VENDOR
+    else:
+        vendor = product.producer
+    if vendor:
+        add_field(offer, "vendor", vendor)
     # Цена
     add_field(offer, "price", product.price)
     # Количество штук
@@ -33,7 +39,7 @@ def build_vk_offer(product: Products, photo_urls: list[str]) -> ET.Element:
     for photo_url in photo_urls:
         add_field(offer, "picture", photo_url)
     # Описание
-    add_field(offer, "description", product.description or NO_DESCRIPTION_PHRASE)
+    add_field(offer, "description", product.description or VK_NO_DESCRIPTION)
     # currencyId
     add_field(offer, "currencyId",  "RUB")
     # categoryId
