@@ -2,14 +2,12 @@ import pytest
 
 import xml.etree.ElementTree as ET
 from pydantic import ValidationError
-from sqlalchemy.orm import Session
-from sqlalchemy import create_engine, select, func
+from sqlalchemy import select, func
 from datetime import date
 
 from services.products import ProductSeed, sync_products, ProductsSyncAbortedError
 from services.products import read_products
 from database.models import Products
-from database.engine import ProductsBase
 
 # Словарь атрибутов
 def make_attributes(overrides: dict | None = None) -> dict:
@@ -119,15 +117,6 @@ def test_read_products_broken_xml():
     data = make_xml(first_product)
     with pytest.raises(ET.ParseError):
         list(read_products(data))
-
-# Фикстура для тестирования основной функции
-@pytest.fixture
-def products_session():
-    engine = create_engine("sqlite:///:memory:")
-    ProductsBase.metadata.create_all(engine)
-    with Session(engine) as session:
-        yield session
-    engine.dispose()
 
 # Вспомогательная функция для заполнения базы данных
 def make_seed(id_in_1c: int, overrides: dict | None = None) -> ProductSeed:

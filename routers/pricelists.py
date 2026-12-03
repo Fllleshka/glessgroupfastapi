@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from database.engine import get_products_session
 from services.drom import create_drom_pricelists
-from schemas.modelresponse import DromPricelistsResponse
+from services.vk import create_vk_pricelist
+from schemas.modelresponse import DromPricelistsResponse, PricelistsResponse
 
 
 # Объявления роутер для работы с прайс-листами
@@ -27,7 +28,23 @@ def createpricelistdrom(session: Session = Depends(get_products_session)):
             on_request=on_request)
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-листы Дрома")
-        raise HTTPException(status_code = 500, detail = str(e)) from e
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+@pricelists.post("/createpricelistvk",
+                 summary="Формируем прайс лист для Вконтакте",
+                 response_model=PricelistsResponse,
+                 description="Формируется файл прайс листа с позициями в наличии vkontakte_new.yml")
+def createpricelistvk(session: Session = Depends(get_products_session)):
+    try:
+        offers = create_vk_pricelist(session, datetime.datetime.now())
+        logger.info(f"Прайс-лист ВК сформирован: {offers} позиций")
+        return PricelistsResponse(
+            offers=offers,
+        )
+    except OSError as e:
+        logger.exception("Не удалось сформировать прайс-лист ВК")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
 
 '''
 # Ручка для формирования прайс-листа Авито
@@ -90,37 +107,4 @@ def createymlfiledoublegis():
 
     return {
          "result": "Файл успешно создан"}
-
-
-# Ручка для формирования прайс-листа VK
-@database.post("/createymlfilevk",
-               summary="Формируем прайс лист для группы VK",
-               description="Формируются файл: vk.xml<br>Формат следующий:\n\n")
-# Декоратор времени выполнения функции
-@executiontime
-def createymlfilevk():
-    # Получаем данные из базы
-    dates = selectalldatesfromdatabase()
-
-    # Создаём документ
-    root = etree.Element('yml_catalog',
-                         date=datetime.datetime.today().strftime(
-                             "%Y-%m-%d %H:%M"))
-    tree = etree.ElementTree(root)
-
-    # Добавляем заголовочные данные в файл
-    offers = indertdefautdatesinvk(root)
-    for element in tqdm.tqdm(dates):
-        if checkavailability(element) is True and checkproductname(element) is True:
-            insertdatesinvk(offers, element)
-
-    # Записываем данные в файл которые в наличии
-    with open('exportfiles/vk/vk.xml', 'wb') as file:
-        tree.write(file, encoding='UTF-8', xml_declaration=True)
-    with open(pathsfiles.pathvkontakte, 'wb') as file:
-        tree.write(file, encoding='UTF-8', xml_declaration=True)
-
-    return {
-        "result": "Файл успешно создан"}
-
 '''

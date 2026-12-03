@@ -31,3 +31,6 @@ class SyncProductsResponse(BaseModel):
 class DromPricelistsResponse(BaseModel):
     in_stock: int
     on_request: int
+
+class PricelistsResponse(BaseModel):
+    offers: int

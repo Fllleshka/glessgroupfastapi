@@ -1,55 +1,26 @@
+import logging
 import xml.etree.ElementTree as ET
-import os
+
 from datetime import datetime
 from pathlib import Path
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from config import get_settings
 
 from database.models import Products
 from services.pricelist_texts import INITIAL_PHRASE, NO_DESCRIPTION_PHRASE, END_PHRASE
 from services.pricelist_texts import SUPPLIER_NAME, SUPPLIER_INN, SUPPLIER_ADDRESS
-
+from services.pricelists import ON_REQUEST, SERVICE
+from services.pricelists import build_photo_index, add_field, write_xml
+from services.pricelists import format_amount, load_active_products
 
 DROM_IN_STOCK_FILE = "dromoutputinstock_new.xml"
 DROM_ON_REQUEST_FILE = "dromoutputonrequest_new.xml"
-ON_REQUEST = "Под Заказ"
-SERVICE = "Услуга"
 
-# Функция обхода папки с вычисления путей до фото
-def build_photo_index(folder: Path, base_url: str) -> dict[int, list[str]]:
-    result = {}
-    for subfolder in sorted(folder.iterdir()):
-        if subfolder.is_dir() is False:
-            continue
-        for file in sorted(subfolder.iterdir()):
-            # Проверка на расширение
-            if file.suffix.lower() != ".jpg":
-                continue
-            # Проверка на цифры в названии
-            if file.stem.isdigit() is not True:
-                continue
-            # Ключ
-            key = int(file.stem)
-            # url картинки
-            url = f"{base_url}{subfolder.name}/{file.name}"
-            # Запись в результат
-            if key not in result:
-                result[key] = []
-            result[key].append(url)
-    return result
-
-# Функция добавление позиции
-def add_field(offer, tag, value):
-    field = ET.SubElement(offer, tag)
-    if value is None:
-        field.text = ""
-    else:
-        field.text = str(value)
+logger = logging.getLogger(__name__)
 
 # Функция создания позиции в прайс-листе
 def build_offer(product: Products, photo_urls: list[str]) -> ET.Element:
-    # Добавляем дочерный элемент
+    # Добавляем дочерний элемент
     offer = ET.Element("offer")
     # Номер в 1С
     add_field(offer, "Артикул", product.id_in_1c)
@@ -76,7 +47,7 @@ def build_offer(product: Products, photo_urls: list[str]) -> ET.Element:
     # Перед/зад автомобиля
     add_field(offer, "F-R", product.front_back)
     # Количество штук
-    add_field(offer, "Количество", f"{product.amount.normalize():f}")
+    add_field(offer, "Количество", format_amount(product.amount))
     # Цена
     if product.availability == ON_REQUEST:
         realprice = 0
@@ -122,20 +93,11 @@ def build_drom_pricelists(products: list[Products],
 
     return in_stock_pricelist, request_pricelist
 
-
-# Создание файла из дерева
-def write_xml(root: ET.Element, path: Path) -> None:
-    tmp_path = path.with_suffix(".tmp")
-    tree = ET.ElementTree(root)
-    tree.write(tmp_path, encoding="UTF-8", xml_declaration=True)
-    os.replace(tmp_path, path)
-
 # Функция сборщика прайс-листов
 def create_drom_pricelists(session: Session, generated_at: datetime) -> tuple[int, int]:
     settings = get_settings()
     photos_index = build_photo_index(Path(settings.photos_folder), settings.photos_url)
-    query = select(Products).where(Products.lost.is_(False)).order_by(Products.id_in_1c)
-    products = list(session.scalars(query))
+    products = load_active_products(session)
     in_stock, on_request = build_drom_pricelists(products, photos_index, generated_at)
     path_folder = Path(settings.pricelists_folder)
     path_in_stock = path_folder / DROM_IN_STOCK_FILE
