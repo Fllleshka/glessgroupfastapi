@@ -23,7 +23,6 @@ def test_vk_offer():
     assert offer.findtext("name") == "Ступица Mazda 6"
     assert offer.findtext("vendor") == "Mazda"
     assert len(offer.findall("picture")) == 2
-    assert offer.find("param[@name='Каталожный номер']").text == "GJ6A-33-04X"
 
 # Тест создания позиции без производителя
 def test_vk_offer_minimal():
@@ -103,11 +102,11 @@ def test_vk_offer_short_description():
 
 # Тест короткого описания, добавляется название
 def test_vk_offer_normal_description():
-    product = factories.make_product({"description": "1234567890"})
+    product = factories.make_product({"name": "Бампер передний, GG3P", "description": "1234567890"})
 
     offer = build_vk_offer(product, [])
 
-    assert offer.findtext("description") == "1234567890"
+    assert offer.findtext("description") == "Бампер передний, GG3P 1234567890"
 
 # Тест короткого описания с пробелами по краям
 def test_vk_offer_short_description_with_spaces():

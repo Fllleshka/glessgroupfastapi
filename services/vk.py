@@ -13,7 +13,7 @@ from services.pricelists import SERVICE, ON_REQUEST
 
 VK_FILE = "vkontakte_new.xml"
 VK_MAX_OFFERS = 15000
-VK_MIN_DESCRIPTION = 10
+VK_MIN_DESCRIPTION = 16
 CONTRACT_PRODUCER = "Контракт"
 CONTRACT_VENDOR = "MAZDA"
 
@@ -40,12 +40,17 @@ def build_vk_offer(product: Products, photo_urls: list[str]) -> ET.Element:
     for photo_url in photo_urls:
         add_field(offer, "picture", photo_url)
     # Описание
+    # 1. Текст: из 1С без пробелов по краям или заглушка
     if product.description is None:
         description = VK_NO_DESCRIPTION
-    elif len(product.description.strip()) < VK_MIN_DESCRIPTION:
-        description = f"{product.name} {product.description.strip()}"
     else:
         description = product.description.strip()
+    # 2. Каталожный номер: в описание, а не в param (у ВК лимит 50 значений на свойство)
+    if product.number:
+        description += f"\nКаталожный номер: {product.number}"
+    # 3. Длина: ВК требует больше 15 символов, короткое дополняем названием
+    if len(description) < VK_MIN_DESCRIPTION:
+        description = f"{product.name} {description}"
     add_field(offer, "description", description)
     # currencyId
     add_field(offer, "currencyId",  "RUB")
@@ -54,10 +59,6 @@ def build_vk_offer(product: Products, photo_urls: list[str]) -> ET.Element:
     # Состояние
     state = ET.SubElement(offer, "param", name = "Состояние")
     state.text = product.state
-    # Каталожный номер детали
-    if product.number:
-        number = ET.SubElement(offer, "param", name="Каталожный номер")
-        number.text = product.number
     return offer
 
 # Функция сборки прайс-листа
