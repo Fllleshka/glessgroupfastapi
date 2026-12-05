@@ -90,7 +90,7 @@ def build_vk_pricelist( products: list[Products],
         offers.append(offer)
     return pricelist
 
-# Функция сборщика прайс-листов
+# Функция сборщика прайс-листа
 def create_vk_pricelist(session: Session, generated_at: datetime) -> int:
     settings = get_settings()
     photos_index = build_photo_index(Path(settings.photos_folder), settings.photos_url)

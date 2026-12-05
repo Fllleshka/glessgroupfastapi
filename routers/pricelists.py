@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database.engine import get_products_session
+from services.doublegis import create_2gis_pricelist
 from services.drom import create_drom_pricelists
 from services.vk import create_vk_pricelist
 from schemas.modelresponse import DromPricelistsResponse, PricelistsResponse
@@ -45,6 +46,20 @@ def createpricelistvk(session: Session = Depends(get_products_session)):
         logger.exception("Не удалось сформировать прайс-лист ВК")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
+@pricelists.post("/createpricelist2gis",
+                 summary="Формируем прайс лист для 2ГИС",
+                 response_model=PricelistsResponse,
+                 description="Формируется файл прайс листа с позициями в наличии 2gisoutputinstock_new.yml")
+def createpricelist2gis(session: Session = Depends(get_products_session)):
+    try:
+        offers = create_2gis_pricelist(session, datetime.datetime.now())
+        logger.info(f"Прайс-лист 2ГИС сформирован: {offers} позиций")
+        return PricelistsResponse(
+            offers=offers,
+        )
+    except OSError as e:
+        logger.exception("Не удалось сформировать прайс-лист 2ГИС")
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 '''
 # Ручка для формирования прайс-листа Авито

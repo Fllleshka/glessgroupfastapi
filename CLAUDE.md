@@ -1,0 +1,84 @@
+# CLAUDE.md — GlessGroup FastAPI
+
+Внутренний REST API компании GlessGroup (автозапчасти Mazda, Омск). Сюда постепенно переносится логика старых консольных скриптов: выгрузка 1С, прайс-листы для площадок, call-центр.
+
+## Как мы работаем
+
+- **Код пишет Владислав.** Claude объясняет, ревьюит и проверяет файлы на диске. Готовый код пишет только по прямой просьбе.
+- **Сначала функция, потом тест.** Тест к функции пишется только после того, как функция написана. Claude не предлагает тест заранее и при ревью проверяет, что порядок соблюдён (время сохранения файлов, коммиты).
+- **Тесты по одному**, после каждого прогон и ревью.
+- Объяснения с прицелом на собеседование: почему так, как это называется, где частая ошибка.
+- Ответы на русском.
+- **Не открывать и не печатать** `.env` и `dates.py`, в них секреты. Не задевать их и grep-ом по проекту.
+
+## Окружение
+
+- Разработка: Mac (Intel), PyCharm, Python 3.13, `.venv` в корне проекта.
+- Продакшен: Windows Server 2022, сервер SPEED-DEMON-II, IIS, сайт `glessapi` (`E:\glessgroupfastapi`), домен https://apigless.gless.group, документация `/documentation`.
+- Запуск под IIS: `web.config` (HttpPlatformHandler), порт из `HTTP_PLATFORM_PORT`.
+
+## Деплой
+
+`push` в `master` запускает `.github/workflows/deploy.yml`:
+1. job `test` на `ubuntu-latest`: `python -m pytest routers/tests services/tests -q`;
+2. job `deploy` на self-hosted раннере (`self-hosted, windows, glessapi`): `deploy/deploy.ps1`.
+
+Следствия:
+- В CI нет `.env` и `dates.py`. Роутеры, подключённые в `main.py`, **не должны импортировать `dates.py`**, а тесты не должны требовать настоящих настроек (подменять `get_settings`).
+- Новые переменные `.env` добавлять на сервер **до** push.
+- `database/tests` в CI сейчас не запускаются.
+
+## Запуск
+
+```bash
+pip install -r requirements-dev.txt
+python main.py                                  # локально, порт 8000
+python -m pytest routers/tests services/tests -v
+python -m pytest services/tests/test_doublegis.py -v
+```
+
+## Структура
+
+| Папка / файл | Назначение |
+|---|---|
+| `main.py` | Приложение, подключение роутеров под префиксом `/api/v1` |
+| `config.py` | `Settings` (pydantic-settings из `.env`), `get_settings()` с `lru_cache` |
+| `routers/` | HTTP-слой. Подключены: `checkstatus`, `callcenter`, `products`, `pricelists` |
+| `services/` | Новая бизнес-логика (покрыта тестами) |
+| `schemas/` | Pydantic-модели ответов (`modelresponse.py`) |
+| `database/` | `engine.py` (две SQLite: `users.sqlite3`, `products.sqlite3` в `databasedata/`), `models.py`, `repository.py` |
+| `functions/` | **Старый код** из консольного приложения. Новое сюда не пишем |
+| `deploy/` | PowerShell-скрипты деплоя и задач Планировщика |
+
+Старые роутеры (`database`, `avito`, `drom`, `photos`, `uptodatefiles`, `updatefilein1c_7_3`, `statistics`) в `main.py` закомментированы. README частично описывает старую структуру.
+
+## Прайс-листы (`services/`)
+
+- `products.py`: разбор выгрузки 1С (`ProductSeed`, `read_products`, `sync_products`) → таблица `Products`. Ручка `POST /api/v1/syncproducts`, Планировщик в 00:00 по Омску.
+- `pricelists.py`: общее: `ON_REQUEST`, `SERVICE`, `build_photo_index`, `add_field`, `write_xml` (атомарно, через `.tmp` + `os.replace`), `format_amount`, `load_active_products`.
+- `pricelist_texts.py`: тексты описаний.
+- Площадки, каждая в своём модуле и со своей логикой отбора:
+  - `drom.py`: в наличии и под заказ, два файла;
+  - `vk.py`: YML, только в наличии и только с фото, лимит 15 000;
+  - `doublegis.py`: YML, в наличии, позиции без фото остаются, описание как в Дроме, номер первой строкой;
+  - Авито: ещё не перенесён.
+
+### Соглашения
+
+- `build_*`: собрать XML из готовых данных (чистая функция, тестируется без базы и файлов).
+- `create_*`: конвейер: настройки → индекс фото → база → `build_*` → `write_xml`. Возвращает число позиций.
+- Ручки в `routers/pricelists.py`: вызывают `create_*`, логируют итог, на `OSError` отвечают 500.
+- Новые прайсы пишутся в файлы `*_new` рядом со старыми. Переключение — сменой констант имён файлов, когда будут готовы все площадки.
+- `build_offer` у каждой площадки свой; общая логика выносится в `pricelists.py`, только когда она действительно одинаковая (правило трёх).
+
+## Тесты
+
+- `services/tests`: `conftest.py` (фикстура `products_session` — SQLite в памяти), `factories.py` (`make_product`).
+- `routers/tests`: тесты ручек через `TestClient`, сервисы подменяются `monkeypatch`.
+- Конвейеры `create_*` отдельным тестом не покрываем: проверяем `build_*` в `services/tests`, а `create_*` — через тест ручки.
+- Подменять там, где используется: `monkeypatch.setattr(doublegis, "get_settings", ...)`, а не в `config`.
+- Файлы и папки в тестах — через `tmp_path`.
+
+## Не коммитить
+
+`.env`, `dates.py`, `.idea/` (кроме общих файлов), `exportfiles/`, `routers/tests/tovar_out_new.xml`, базы `*.sqlite3`.

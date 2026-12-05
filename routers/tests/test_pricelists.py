@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from routers import pricelists
 
-# Тестирование успешной генерации прайс-листов
+# Тестирование успешной генерации прайс-листов Дрома
 def test_create_price_list_drom(client, monkeypatch):
     def fake_sync(session: Session, generated_at: datetime):
         return (12, 34)
@@ -19,16 +19,16 @@ def test_create_price_list_drom(client, monkeypatch):
 
 # Тестирование ошибки ручки дрома
 def test_create_price_list_drom_os_error(client, monkeypatch):
-    def broken_sync(session: Session, generated_at: datetime):
+    def broken_drom(session: Session, generated_at: datetime):
         raise PermissionError("нет доступа")
 
-    monkeypatch.setattr(pricelists, "create_drom_pricelists", broken_sync)
+    monkeypatch.setattr(pricelists, "create_drom_pricelists", broken_drom)
 
     response = client.post("/api/v1/createpricelistdrom")
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
 
-# Тестирование успешной генерации прайс листа
+# Тестирование успешной генерации прайс листа ВК
 def test_create_price_list_vk(client, monkeypatch):
     def fake_vk(session: Session, generated_at: datetime):
         return 5
@@ -42,12 +42,36 @@ def test_create_price_list_vk(client, monkeypatch):
 
 # Тестирование ошибки ручки ВК
 def test_create_price_list_vk_os_error(client, monkeypatch):
-    def broken_sync(session: Session, generated_at: datetime):
+    def broken_vk(session: Session, generated_at: datetime):
         raise PermissionError("нет доступа")
 
-    monkeypatch.setattr(pricelists, "create_vk_pricelist", broken_sync)
+    monkeypatch.setattr(pricelists, "create_vk_pricelist", broken_vk)
 
     response = client.post("/api/v1/createpricelistvk")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "нет доступа"}
+
+# Тестирование успешной генерации прайс листа 2ГИС
+def test_create_price_list_2gis(client, monkeypatch):
+    def fake_2gis(session: Session, generated_at: datetime):
+        return 7
+
+    monkeypatch.setattr(pricelists, "create_2gis_pricelist", fake_2gis)
+
+    response = client.post("/api/v1/createpricelist2gis")
+
+    assert response.status_code == 200
+    assert response.json() == {"offers": 7}
+
+# Тестирование ошибки ручки 2ГИС
+def test_create_price_list_2gis_os_error(client, monkeypatch):
+    def broken_2gis(session: Session, generated_at: datetime):
+        raise PermissionError("нет доступа")
+
+    monkeypatch.setattr(pricelists, "create_2gis_pricelist", broken_2gis)
+
+    response = client.post("/api/v1/createpricelist2gis")
 
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
