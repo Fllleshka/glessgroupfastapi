@@ -11,8 +11,9 @@ from services.pricelists import build_photo_index, add_field, write_xml
 from services.pricelists import format_amount, load_active_products
 from services.pricelists import SERVICE, ON_REQUEST
 
-VK_FILE = "vkontakte_new.yml"
+VK_FILE = "vkontakte_new.xml"
 VK_MAX_OFFERS = 15000
+VK_MIN_DESCRIPTION = 10
 CONTRACT_PRODUCER = "Контракт"
 CONTRACT_VENDOR = "MAZDA"
 
@@ -39,7 +40,13 @@ def build_vk_offer(product: Products, photo_urls: list[str]) -> ET.Element:
     for photo_url in photo_urls:
         add_field(offer, "picture", photo_url)
     # Описание
-    add_field(offer, "description", product.description or VK_NO_DESCRIPTION)
+    if product.description is None:
+        description = VK_NO_DESCRIPTION
+    elif len(product.description.strip()) < VK_MIN_DESCRIPTION:
+        description = f"{product.name} {product.description.strip()}"
+    else:
+        description = product.description.strip()
+    add_field(offer, "description", description)
     # currencyId
     add_field(offer, "currencyId",  "RUB")
     # categoryId

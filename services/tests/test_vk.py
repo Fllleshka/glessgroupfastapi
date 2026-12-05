@@ -92,3 +92,27 @@ def test_vk_offer_contract_vendor():
     offer = build_vk_offer(product, [])
 
     assert offer.findtext("vendor") == CONTRACT_VENDOR
+
+# Тест короткого описания, добавляется название
+def test_vk_offer_short_description():
+    product = factories.make_product({"name": "Двигатель в сборе, B3-DW", "description": "B3-DW"})
+
+    offer = build_vk_offer(product, [])
+
+    assert offer.findtext("description") == "Двигатель в сборе, B3-DW B3-DW"
+
+# Тест короткого описания, добавляется название
+def test_vk_offer_normal_description():
+    product = factories.make_product({"description": "1234567890"})
+
+    offer = build_vk_offer(product, [])
+
+    assert offer.findtext("description") == "1234567890"
+
+# Тест короткого описания с пробелами по краям
+def test_vk_offer_short_description_with_spaces():
+    product = factories.make_product({"name": "Двигатель в сборе", "description": "   Седан   "})
+
+    offer = build_vk_offer(product, [])
+
+    assert offer.findtext("description") == "Двигатель в сборе Седан"

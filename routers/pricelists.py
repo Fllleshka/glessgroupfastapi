@@ -34,7 +34,7 @@ def createpricelistdrom(session: Session = Depends(get_products_session)):
 @pricelists.post("/createpricelistvk",
                  summary="Формируем прайс лист для Вконтакте",
                  response_model=PricelistsResponse,
-                 description="Формируется файл прайс листа с позициями в наличии vkontakte_new.yml")
+                 description="Формируется файл прайс листа с позициями в наличии vkontakte_new.xml")
 def createpricelistvk(session: Session = Depends(get_products_session)):
     try:
         offers = create_vk_pricelist(session, datetime.datetime.now())
