@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import PureWindowsPath
 
 from config import get_settings
@@ -47,6 +47,34 @@ def products_message(file_name: str, created: int, updated: int, unchanged: int,
     return "\n".join(["✅ Выгрузка 1С загружена в базу", files_line([file_name]), counts, format_time(moment)])
 
 
+# Строка одного менеджера call-центра
+def manager_line(name: str, shortnumber: int, status: str, ok: bool) -> str:
+    action = {"ONLINE": "включить", "OFFLINE": "выключить"}.get(status, status)
+    if not ok:
+        return f"❌ {name} ({shortnumber}) — не удалось {action}"
+    if status == "ONLINE":
+        return f"🟢 {name} ({shortnumber}) — включён"
+    if status == "OFFLINE":
+        return f"⚪ {name} ({shortnumber}) — выключен"
+    return f"{name} ({shortnumber}) — {status}"
+
+
+# Сообщение об активации менеджеров: по строке на менеджера, итог, время.
+# results — объекты с полями name, shortnumber, status, ok
+def callcenter_message(day: date, results: list, not_in_schedule: list[str], moment: datetime) -> str:
+    errors = sum(1 for r in results if not r.ok)
+    enabled = sum(1 for r in results if r.ok and r.status == "ONLINE")
+    disabled = sum(1 for r in results if r.ok and r.status == "OFFLINE")
+    header = f"Call-центр на {day.strftime('%d.%m.%Y')}"
+    header = f"⚠️ {header}: есть ошибки" if errors else f"✅ {header}"
+    lines = [manager_line(r.name, r.shortnumber, r.status, r.ok) for r in results]
+    lines += [f"❔ {name} — нет в графике" for name in not_in_schedule]
+    summary = f"Включено: {enabled} · Выключено: {disabled} · Нет в графике: {len(not_in_schedule)}"
+    if errors:
+        summary += f" · Ошибок: {errors}"
+    return "\n".join([header, *lines, summary, format_time(moment)])
+
+
 # Имя файла выгрузки 1С из настроек (путь может быть сетевым, с обратными слэшами)
 def products_file_name() -> str:
     return PureWindowsPath(get_settings().products_file).name
@@ -76,3 +104,12 @@ def notify_products(created: int, updated: int, unchanged: int, lost: int) -> No
 
 def notify_products_error(header: str, reason: str, icon: str = "❌") -> None:
     notify(lambda: error_message(header, [products_file_name()], reason, datetime.now(), icon))
+
+
+def notify_callcenter(day: date, results: list, not_in_schedule: list[str]) -> None:
+    notify(lambda: callcenter_message(day, results, not_in_schedule, datetime.now()))
+
+
+def notify_callcenter_error(reason: str) -> None:
+    notify(lambda: "\n".join(["❌ Активация менеджеров НЕ выполнена", f"Причина: {reason}",
+                                format_time(datetime.now())]))

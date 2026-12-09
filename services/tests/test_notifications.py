@@ -1,10 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 
 import pytest
 
 from services import notifications
-from services.notifications import format_count, pricelist_message, error_message, products_message
+from services.notifications import format_count, pricelist_message, error_message, products_message, callcenter_message
 from services.notifications import notify_pricelist, notify_products, notify_products_error
 
 MOMENT = datetime(2026, 12, 9, 17, 43)
@@ -101,3 +101,33 @@ def test_notify_settings_error(monkeypatch):
     notify_products(1, 2, 3, 4)
 
     assert messages == []
+
+
+def manager(name, shortnumber, status, ok=True):
+    return SimpleNamespace(name=name, shortnumber=shortnumber, status=status, ok=ok)
+
+
+# Call-центр: строка на менеджера, итог
+def test_callcenter_message():
+    results = [manager("Иванов", 201, "ONLINE"), manager("Сидоров", 202, "OFFLINE"), manager("Петров", 203, "ONLINE")]
+
+    text = callcenter_message(date(2026, 12, 10), results, ["Смирнов"], MOMENT)
+
+    assert text == ("✅ Call-центр на 10.12.2026\n"
+                    "🟢 Иванов (201) — включён\n"
+                    "⚪ Сидоров (202) — выключен\n"
+                    "🟢 Петров (203) — включён\n"
+                    "❔ Смирнов — нет в графике\n"
+                    "Включено: 2 · Выключено: 1 · Нет в графике: 1\n"
+                    "09.12.2026 17:43")
+
+
+# Call-центр: Beeline не принял статус
+def test_callcenter_message_errors():
+    results = [manager("Иванов", 201, "ONLINE"), manager("Козлов", 204, "ONLINE", ok=False)]
+
+    lines = callcenter_message(date(2026, 12, 10), results, [], MOMENT).splitlines()
+
+    assert lines[0] == "⚠️ Call-центр на 10.12.2026: есть ошибки"
+    assert lines[2] == "❌ Козлов (204) — не удалось включить"
+    assert lines[3] == "Включено: 1 · Выключено: 0 · Нет в графике: 0 · Ошибок: 1"

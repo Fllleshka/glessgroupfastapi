@@ -20,6 +20,8 @@ from services.schedule import ScheduleNotFoundError, ScheduleUnavailableError, S
 from services.schedule import load_month_schedule, status_for_day
 # Модель возврата результата
 from schemas.modelresponse import CallCenterResponse, ActivationResponse, ManagerStatusResult, ScheduleResponse
+# Уведомления в Telegram
+from services.notifications import notify_callcenter, notify_callcenter_error
 
 # Объявления роутер колл центра
 call_center = APIRouter()
@@ -108,7 +110,11 @@ def activate_managers_on_day(session: Session = Depends(get_users_session)):
     today = date.today()
 
     # Получаем данные из файла
-    schedule = get_schedule_or_http_error(today.year, today.month)
+    try:
+        schedule = get_schedule_or_http_error(today.year, today.month)
+    except HTTPException as e:
+        notify_callcenter_error(e.detail)
+        raise
 
     results = []
     not_in_schedule = []
@@ -135,6 +141,7 @@ def activate_managers_on_day(session: Session = Depends(get_users_session)):
     disabled = sum(1 for r in results if r.ok and r.status == "OFFLINE")
     errors = sum(1 for r in results if not r.ok)
     logger.info(f"Активация менеджеров завершена: включено: {enabled} | выключено: {disabled} | нет в графике: {len(not_in_schedule)} | ошибок: {errors}")
+    notify_callcenter(today, results, not_in_schedule)
     return ActivationResponse(
         date=today,
         results=results,

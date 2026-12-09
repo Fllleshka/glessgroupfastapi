@@ -16,6 +16,17 @@ from services.schedule import (
     MonthNotFoundError,
 )
 
+# Уведомления в Telegram в тестах ручек не отправляем, а собираем в список
+@pytest.fixture(autouse=True)
+def telegram_messages(monkeypatch):
+    messages = []
+    monkeypatch.setattr(callcenter, "notify_callcenter",
+                        lambda day, results, not_in_schedule: messages.append(
+                            ([(r.name, r.status, r.ok) for r in results], not_in_schedule)))
+    monkeypatch.setattr(callcenter, "notify_callcenter_error", lambda reason: messages.append(reason))
+    return messages
+
+
 # Короткий номер менеджера, который есть в тестовой базе
 MANAGER_FIRST_NUMBER = 105
 MANAGER_SECOND_NUMBER = 106
@@ -171,7 +182,7 @@ def test_activate_managers(client, test_db, beeline_calls, monkeypatch):
     assert body["not_in_schedule"] == []
 
 # Тест активации менеджеров человека нет в графике
-def test_activate_managers_not_in_schedule(client, test_db, beeline_calls, monkeypatch):
+def test_activate_managers_not_in_schedule(client, test_db, beeline_calls, monkeypatch, telegram_messages):
     monkeypatch.setattr(callcenter, "load_month_schedule", lambda year, month: {"ИВАНОВ И.И.": ["9"] * 31})
 
     response = client.post("/api/v1/activatemanagersonday")
@@ -180,6 +191,7 @@ def test_activate_managers_not_in_schedule(client, test_db, beeline_calls, monke
     body = response.json()
     assert sorted(beeline_calls) == [(105, "ONLINE")]
     assert body["not_in_schedule"] == ["Петров П.П."]
+    assert telegram_messages == [([("Иванов И.И.", "ONLINE", True)], ["Петров П.П."])]
 
 # Beeline не ответил по одному менеджеру: ручка всё равно доходит до конца
 def test_activate_managers_beeline_error(client, test_db, monkeypatch):
@@ -207,7 +219,8 @@ def test_activate_managers_beeline_error(client, test_db, monkeypatch):
     (ScheduleOpenError, 500),
     (MonthNotFoundError, 404),
 ])
-def test_activate_managers_schedule_error(client, test_db, beeline_calls, monkeypatch, error, expected_status):
+def test_activate_managers_schedule_error(client, test_db, beeline_calls, monkeypatch, telegram_messages,
+                                         error, expected_status):
     def broken_load_month_schedule(year, month):
         raise error("тестовая ошибка графика")
 
@@ -217,6 +230,7 @@ def test_activate_managers_schedule_error(client, test_db, beeline_calls, monkey
 
     assert response.status_code == expected_status
     assert beeline_calls == []
+    assert telegram_messages == ["тестовая ошибка графика"]
 
 
 # График читается за текущий месяц, если параметры не переданы
