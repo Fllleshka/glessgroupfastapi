@@ -36,7 +36,7 @@ def balanceavito(session: Session = Depends(get_balances_session),
                 f"хватит на: {forecast.days_left} | статус: {forecast.status}")
     notify_balance("avito", forecast, recipients)
     return BalanceResponse(platform="avito",
-                           amount=float(forecast.amount),
-                           daily_spend=None if forecast.daily_spend is None else float(forecast.daily_spend),
+                           amount=round(forecast.amount),
+                           daily_spend=None if forecast.daily_spend is None else round(forecast.daily_spend),
                            days_left=forecast.days_left,
                            status=forecast.status)

@@ -95,7 +95,7 @@ def days_word(count: int) -> str:
 # Сумма в рублях со знаком: «+1 200 ₽», «−1 400 ₽»
 def format_change(value) -> str:
     sign = "+" if value > 0 else "−" if value < 0 else ""
-    return f"{sign}{format_count(int(abs(value)))} ₽"
+    return f"{sign}{format_count(round(abs(value)))} ₽"
 
 
 # Карточка баланса. forecast — объект с полями amount, daily_spend, days_left, day_change, status
@@ -104,11 +104,11 @@ def balance_message(platform: str, forecast, moment: datetime) -> str:
     headers = {"ok": f"🟢 {title}: баланс в порядке",
                "low": f"🔴 {title}: пора пополнить {what}",
                "unknown": f"⚪ {title}: прогноз появится позже"}
-    lines = [headers[forecast.status], f"Баланс: {format_count(int(forecast.amount))} ₽"]
+    lines = [headers[forecast.status], f"Баланс: {format_count(round(forecast.amount))} ₽"]
     if forecast.days_left is not None:
         lines.append(f"Хватит на: ~{forecast.days_left} {days_word(forecast.days_left)}")
     if forecast.daily_spend is not None:
-        lines.append(f"Средний расход: {format_count(int(forecast.daily_spend))} ₽/день (за 7 дней)")
+        lines.append(f"Средний расход: {format_count(round(forecast.daily_spend))} ₽/день (за 7 дней)")
     if forecast.day_change is not None:
         lines.append(f"За сутки: {format_change(forecast.day_change)}")
     lines.append(format_time(moment))

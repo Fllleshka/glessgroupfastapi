@@ -31,7 +31,7 @@ def test_balance_avito(client, monkeypatch, fake):
     response = client.post("/api/v1/balanceavito")
 
     assert response.status_code == 200
-    assert response.json() == {"platform": "avito", "amount": 2900.0, "daily_spend": 1100.0, "days_left": 2, "status": "low"}
+    assert response.json() == {"platform": "avito", "amount": 2900, "daily_spend": 1100, "days_left": 2, "status": "low"}
     assert calls["saved"] == [("avito", Decimal("2900"))]
     assert calls["notify"] == [("avito", forecast, [111])]
 

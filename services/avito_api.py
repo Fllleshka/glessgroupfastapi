@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 import requests
 
@@ -37,14 +37,14 @@ def get_avito_token(client_id: str, client_secret: str) -> str:
     return f"{data.get('token_type', 'Bearer')} {data['access_token']}"
 
 
-# Баланс аванса (сервис CPA, «Целевые действия»); Авито отдаёт копейки
+# Баланс аванса (сервис CPA, «Целевые действия»); Авито отдаёт копейки, округляем до рублей
 def get_avito_cpa_balance(token: str) -> Decimal:
     data = avito_request("/cpa/v3/balanceInfo",
                          headers={"Authorization": token, "X-Source": "GlessGroupAPI"},
                          json={})
     if "balance" not in data:
         raise AvitoApiError("В ответе Авито нет баланса")
-    return Decimal(data["balance"]) / 100
+    return (Decimal(data["balance"]) / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 
 
 # Баланс аванса Авито в рублях

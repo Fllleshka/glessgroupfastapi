@@ -41,7 +41,7 @@ class AvitoPricelistsResponse(BaseModel):
 
 class BalanceResponse(BaseModel):
     platform: str
-    amount: float
-    daily_spend: float | None
+    amount: int
+    daily_spend: int | None
     days_left: int | None
     status: str

@@ -37,13 +37,13 @@ def avito(monkeypatch):
     return calls, answers, settings
 
 
-# Токен, затем баланс в копейках → рубли
+# Токен, затем баланс в копейках → рубли с округлением
 def test_fetch_avito_balance(avito):
     calls, answers, settings = avito
     answers["/token/"] = fake_response(200, {"access_token": "abc", "token_type": "Bearer"})
     answers["/cpa/v3/balanceInfo"] = fake_response(200, {"balance": 1234550})
 
-    assert fetch_avito_balance() == Decimal("12345.5")
+    assert fetch_avito_balance() == Decimal("12346")
     assert calls[0][1]["data"] == {"grant_type": "client_credentials", "client_id": "client", "client_secret": SECRET}
     assert calls[1][1]["headers"]["Authorization"] == "Bearer abc"
 
