@@ -55,7 +55,9 @@ def test_avito_title(name: str, expected: str):
                          (None, None),
                          ("с100-66-350a", "C100-66-350A"),
                          ("В ассортименте", None),
-                         ("B25H-28-380/390-", "B25H-28-380-390")])
+                         ("B25H-28-380/390-", "B25H-28-380-390"),
+                         ("B45A-52-410+420", "B45A-52-410"),
+                         ("BBP3-66-CS0+BBM2-66-1S1", "BBP3-66-CS0")])
 def test_clean_oem(number: str, expected: str):
     oem = clean_oem(number)
     assert oem == expected
@@ -119,7 +121,8 @@ def list_brands():
                           ("KIA", "Hyundai-KIA"),
                           ("SAT", "Sat"),
                           ("G-brake", "GBRAKE"),
-                          ("TP", AVITO_DEFAULT_BRAND)])
+                          ("TP", AVITO_DEFAULT_BRAND),
+                          ("AMC", "AMC Filter")])
 def test_avito_brand(list_brands, producer: str, expected: str, ):
     brand = avito_brand(producer, list_brands)
     assert brand == expected
@@ -134,7 +137,11 @@ def test_avito_brand(list_brands, producer: str, expected: str, ):
                           ("Цапфа задняя, GH", "2600", ("Подвеска", None, False)),
                           ("Козырёк солнцезащитный, GH", None, ("Салон", None, False)),
                           ("Ноускат, GG", "9999", ("Трансмиссия и привод", "КПП в сборе", True)),
-                          ("Ноускат, GG", None, ("Трансмиссия и привод", "КПП в сборе", True))])
+                          ("Ноускат, GG", None, ("Трансмиссия и привод", "КПП в сборе", True)),
+                          ("Катушка зажигания, LF, L3, ER", "1810", ("Двигатель", "Катушка зажигания, свечи, электрика", False)),
+                          ("Решётка дворников, GG, жабо, б/у", "5180", ("Кузов", "Молдинги, накладки, спойлеры", False)),
+                          ("Разъём бензонасоса DW, б/у", "4200", ("Электрооборудование", None, False)),
+                          ("Плафон освещения салона, BK, GG, б/у", "5125", ("Салон", None, False))])
 def test_avito_category(name: str, tab: str | None, expected: tuple):
     assert avito_category(name, tab) == expected
 

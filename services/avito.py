@@ -82,7 +82,8 @@ AVITO_BRAND_ALIASES = {"KIA": "Hyundai-KIA", "HYUNDAI": "Hyundai-KIA", "FAW-TOKI
                        "Kashiyama": "MKKASHIYAMA", "LYNX": "LYNXauto", "Maruichi":  "1-56 (Maruichi)",
                        "СтартВольт": "STARTVOLT", "Segmatik": "Segmatic", "Lian Touh": "LIANTUOH",
                        "EP": "EVERPOWER", "MITSU": "MITSUBISHI HEAVY INDUSTRIES", "ТУРБО Инженерик": "TURBOENGINEERING",
-                       "SPACO": "SPACODIESEL", "Country": "Delfin Group"}
+                       "SPACO": "SPACODIESEL", "Country": "Delfin Group",
+                       "AMC": "AMC Filter"}
 AVITO_DEFAULT_CATEGORY = ("Трансмиссия и привод", "КПП в сборе")
 AVITO_GROUPS = {
     "09": ("Кузов", "Замки"),
@@ -146,6 +147,18 @@ AVITO_NAME_RULES = [
     ("защита", ("Кузов", "Защита")),
     ("брызговик", ("Кузов", "Брызговики")),
     ("раздатка", ("Трансмиссия и привод", "Раздаточная коробка")),
+    # По отчёту проверки Авито 09.12: категории, которые Авито определяет по названию сам
+    ("катушка зажигания", ("Двигатель", "Катушка зажигания, свечи, электрика")),
+    ("решетка дворников", ("Кузов", "Молдинги, накладки, спойлеры")),
+    ("форсунка топливная", ("Топливная и выхлопная системы", None)),
+    ("проводка форсунок", ("Топливная и выхлопная системы", None)),
+    ("плафон освещения салона", ("Салон", None)),
+    ("лампа в щиток приборов", ("Автосвет", None)),
+    ("электрокорректор фары", ("Автосвет", None)),
+    ("подсветка номера", ("Электрооборудование", None)),
+    ("провод датчика", ("Электрооборудование", None)),
+    ("разъем", ("Электрооборудование", None)),
+    ("выключатель концевой", ("Салон", None)),
 ]
 
 
@@ -189,6 +202,7 @@ def clean_oem(text: str | None) -> str | None:
     # Обрезки строки
     text = text.partition(",")[0].strip()
     text = text.partition("(")[0].strip()
+    text = text.partition("+")[0].strip()
     text = text.partition(" ")[0].strip()
     # Замена точке на тире
     text = text.replace(".",  "-")
