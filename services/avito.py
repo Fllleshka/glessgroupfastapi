@@ -56,7 +56,8 @@ AVITO_OIL_PREFIXES = ("Масло моторное", "Масло для АКПП
                       "Масло компрессорное", "Антифриз", "Жидкость", "Незамерзайка")
 
 # Причины для списка на исправление
-FIX_NO_OEM = "Нет OEM"
+FIX_NO_OEM_NEW = "Нет OEM — новый товар, Авито не опубликует"
+FIX_NO_OEM_USED = "Нет OEM — б/у, необязательно"
 FIX_OEM_CLEANED = "OEM взят из описания или очищен от текста"
 FIX_DEFAULT_CATEGORY = "Категория по умолчанию"
 FIX_BRAND_NOT_FOUND = "Бренд не найден в справочнике Авито"
@@ -354,7 +355,10 @@ def build_avito_offer(product: Products,
 
     fixes = []
     if oem is None:
-        fixes.append(fix(FIX_NO_OEM, ""))
+        if product.state == "Новый":
+            fixes.append(fix(FIX_NO_OEM_NEW, ""))
+        else:
+            fixes.append(fix(FIX_NO_OEM_USED, ""))
     elif clean_oem(product.number) is None:
         fixes.append(fix(FIX_OEM_CLEANED, oem))
     if is_default:
@@ -399,7 +403,8 @@ def write_avito_tofix(to_fix: list[AvitoFix], path: Path) -> None:
     sheet = workbook.active
     sheet.title = "На исправление"
     sheet.append(AVITO_TOFIX_HEADER)
-    for row in to_fix:
+    # Сначала то, что Авито не опубликует, остальное — в прежнем порядке
+    for row in sorted(to_fix, key=lambda row: row.reason != FIX_NO_OEM_NEW):
         sheet.append(tuple(row))
     tmp_path = path.with_suffix(".tmp")
     workbook.save(tmp_path)

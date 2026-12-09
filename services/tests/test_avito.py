@@ -15,7 +15,7 @@ from services.avito import build_avito_offer
 from services.avito import build_avito_pricelist
 from services.avito import write_avito_tofix
 from services.avito import AvitoFix
-from services.avito import FIX_NO_OEM, FIX_OEM_CLEANED, FIX_DEFAULT_CATEGORY, FIX_BRAND_NOT_FOUND, FIX_TITLE_CUT
+from services.avito import FIX_NO_OEM_NEW, FIX_NO_OEM_USED, FIX_OEM_CLEANED, FIX_DEFAULT_CATEGORY, FIX_BRAND_NOT_FOUND, FIX_TITLE_CUT
 from services.avito import AVITO_TOFIX_HEADER
 from services.pricelist_texts import INITIAL_PHRASE, END_PHRASE, NO_DESCRIPTION_PHRASE, MAJOR_RENOVATION
 from services.tests import factories
@@ -215,7 +215,7 @@ def test_build_avito_offer_minimal():
     assert ad.find("OEM") is None
     assert len(ad.find("Images")) == 0
     assert ad.findtext("Brand") == "MAZDA"
-    assert fixes == [AvitoFix(100, "Фара головная, BK", None, FIX_NO_OEM, "")]
+    assert fixes == [AvitoFix(100, "Фара головная, BK", None, FIX_NO_OEM_NEW, "")]
 
 # Тестирование причин на исправление
 @pytest.mark.parametrize("overrides, tab, expected_reasons",
@@ -223,6 +223,8 @@ def test_build_avito_offer_minimal():
                           ({"name": "Ноускат, GG"}, None, [FIX_DEFAULT_CATEGORY]),
                           ({"producer": "TP"}, "1800", [FIX_BRAND_NOT_FOUND]),
                           ({"producer": "Контракт"}, "1800", []),
+                          ({"number": None, "state": "Б/У"}, "1800", [FIX_NO_OEM_USED]),
+                          ({"number": None, "state": "Новый"}, "1800", [FIX_NO_OEM_NEW]),
                           ({"producer": "KIA"}, "1800", []),
                           ({"name": "Суппорт тормозной передний правый, GE, GF, CP, BJ 4WD, R, под диск 300мм, с кронштейном, проверен, б/у"}, "3300", [FIX_TITLE_CUT]),
                           ({"name": "Суппорт тормозной передний правый, GE, GF, CP, BJ 4WD"}, "3300", [])])
@@ -255,15 +257,17 @@ def test_build_avito_pricelist():
     assert len(root[0].find("Images")) == 1
     assert to_fix == []
 
-# Тестирование записи списка на исправление в Excel
+# Тестирование записи списка на исправление в Excel: новые без OEM — первыми
 def test_write_avito_tofix(tmp_path):
-    to_fix = [AvitoFix(1, "Ноускат, GG", None, FIX_NO_OEM, ""),
-              AvitoFix(1, "Ноускат, GG", None, FIX_DEFAULT_CATEGORY, "Трансмиссия и привод / КПП в сборе")]
+    to_fix = [AvitoFix(1, "Ноускат, GG", None, FIX_NO_OEM_USED, ""),
+              AvitoFix(1, "Ноускат, GG", None, FIX_DEFAULT_CATEGORY, "Трансмиссия и привод / КПП в сборе"),
+              AvitoFix(2, "Фара головная, BK", None, FIX_NO_OEM_NEW, "")]
     path = tmp_path / "tofix.xlsx"
 
     write_avito_tofix(to_fix, path)
 
     rows = list(load_workbook(path).active.iter_rows(values_only=True))
     assert rows[0] == AVITO_TOFIX_HEADER
-    assert rows[1] == (1, "Ноускат, GG", None, FIX_NO_OEM, None)
-    assert rows[2] == (1, "Ноускат, GG", None, FIX_DEFAULT_CATEGORY, "Трансмиссия и привод / КПП в сборе")
+    assert rows[1] == (2, "Фара головная, BK", None, FIX_NO_OEM_NEW, None)
+    assert rows[2] == (1, "Ноускат, GG", None, FIX_NO_OEM_USED, None)
+    assert rows[3] == (1, "Ноускат, GG", None, FIX_DEFAULT_CATEGORY, "Трансмиссия и привод / КПП в сборе")
