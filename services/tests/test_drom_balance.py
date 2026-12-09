@@ -5,7 +5,7 @@ import pytest
 import requests
 
 from services import drom_balance
-from services.drom_balance import parse_drom_balance, fetch_drom_balance, DromBalanceError, DROM_SESSION_EXPIRED
+from services.drom_balance import parse_drom_balance, fetch_drom_balance, read_drom_cookie, DromBalanceError, DROM_SESSION_EXPIRED
 
 # Как на настоящей странице кабинета (знак рубля — отдельным тегом с числовой ссылкой)
 PAGE = ('<div class="personal-box personal-balance-info"><div class="payCol">'
@@ -74,3 +74,30 @@ def test_fetch_drom_balance_no_cookie(drom, tmp_path):
     with pytest.raises(DromBalanceError, match="Нет cookie Дрома"):
         fetch_drom_balance(tmp_path / "missing.txt")
     assert state["calls"] == []
+
+
+# Файл cookie: BOM Блокнота, перенос строки, приставка «cookie:»
+@pytest.mark.parametrize("raw, expected", [
+    ("ring=abc; login=1", "ring=abc; login=1"),
+    ("\ufeffring=abc; login=1\r\n", "ring=abc; login=1"),
+    ("cookie: ring=abc; login=1", "ring=abc; login=1"),
+    ("ring=abc; lo\ngin=1", "ring=abc; login=1"),
+])
+def test_read_drom_cookie(tmp_path, raw, expected):
+    path = tmp_path / "drom_cookie.txt"
+    path.write_bytes(raw.encode("utf-8"))
+
+    assert read_drom_cookie(path) == expected
+
+
+def test_fetch_drom_balance_bad_cookie(drom, tmp_path):
+    cookie_file, state = drom
+    cookie_file.write_text("ring=абв", encoding="utf-8")
+
+    with pytest.raises(DromBalanceError, match="недопустимые символы"):
+        fetch_drom_balance(cookie_file)
+
+    state["answer"] = requests.exceptions.InvalidHeader("x")
+    cookie_file.write_text("ring=abc", encoding="utf-8")
+    with pytest.raises(DromBalanceError, match="записан неправильно"):
+        fetch_drom_balance(cookie_file)

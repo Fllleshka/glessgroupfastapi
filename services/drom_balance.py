@@ -35,17 +35,33 @@ def parse_drom_balance(page: str) -> Decimal:
         raise DromBalanceError("Не смог разобрать баланс на странице Дрома") from None
 
 
+# Строка cookie из файла: без BOM Блокнота, переносов строк и приставки «cookie:», если её скопировали
+def read_drom_cookie(cookie_file: Path) -> str:
+    try:
+        text = cookie_file.read_text(encoding="utf-8-sig")
+    except OSError:
+        return ""
+    cookie = "".join(line.strip() for line in text.splitlines()).strip()
+    if cookie.lower().startswith("cookie:"):
+        cookie = cookie[len("cookie:"):].strip()
+    return cookie
+
+
 # Баланс кабинета Дрома в рублях по сохранённой сессии
 def fetch_drom_balance(cookie_file: Path = DROM_COOKIE_FILE) -> Decimal:
-    try:
-        cookie = cookie_file.read_text(encoding="utf-8").strip()
-    except OSError:
-        cookie = ""
+    cookie = read_drom_cookie(cookie_file)
     if not cookie:
         raise DromBalanceError(f"Нет cookie Дрома: положи строку cookie в {cookie_file}")
     try:
+        cookie.encode("latin-1")
+    except UnicodeEncodeError:
+        raise DromBalanceError(f"В {cookie_file.name} есть недопустимые символы (русские буквы?) — "
+                               f"скопируй значение cookie заново") from None
+    try:
         response = requests.get(DROM_PERSONAL_URL, timeout=DROM_TIMEOUT, allow_redirects=False,
                                 headers={"Cookie": cookie, "User-Agent": DROM_USER_AGENT})
+    except requests.exceptions.InvalidHeader:
+        raise DromBalanceError(f"Cookie в {cookie_file.name} записан неправильно — скопируй значение заново") from None
     except requests.RequestException as e:
         raise DromBalanceError(f"Дром не ответил: {type(e).__name__}") from None
     # Без действующей сессии Дром перенаправляет на страницу входа
