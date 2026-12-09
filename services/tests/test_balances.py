@@ -60,6 +60,7 @@ def test_balance_recipients(users_session, monkeypatch):
     users_session.add_all([user("OWNER", 111), user("MANAGER", 222), user("NOTG", None)])
     users_session.commit()
 
+    monkeypatch.setattr(balances, "BALANCE_USER_KEYS", ())
     assert balance_recipients(users_session) == []
     monkeypatch.setattr(balances, "BALANCE_USER_KEYS", ("OWNER", "NOTG"))
     assert balance_recipients(users_session) == [111]

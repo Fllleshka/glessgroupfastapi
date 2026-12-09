@@ -15,7 +15,7 @@ BALANCE_LOW_DAYS = 3
 # Минимальный промежуток между первой и последней проверкой, чтобы считать расход (в днях)
 BALANCE_MIN_SPAN_DAYS = 0.5
 # Сотрудники (ключ USER_<KEY>_… из .env), которым кроме администратора приходят балансы
-BALANCE_USER_KEYS: tuple[str, ...] = ()
+BALANCE_USER_KEYS: tuple[str, ...] = ("SEKACHEV",)
 
 BalanceStatus = Literal["ok", "low", "unknown"]
 
