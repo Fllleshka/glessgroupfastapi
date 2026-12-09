@@ -7,6 +7,8 @@ uvicorn==0.35.0
 pydantic==2.11.7
 python-dotenv==1.2.2
 requests==2.32.5
+# SOCKS-прокси для requests (уведомления в Telegram через mihomo)
+PySocks==1.7.1
 pydantic-settings==2.16.3
 smbprotocol==1.17.0
 

@@ -9,6 +9,7 @@ from services.doublegis import create_2gis_pricelist
 from services.drom import create_drom_pricelists
 from services.vk import create_vk_pricelist
 from services.avito import create_avito_pricelist
+from services.telegram import send_telegram
 from schemas.modelresponse import DromPricelistsResponse, PricelistsResponse, AvitoPricelistsResponse
 
 
@@ -25,11 +26,13 @@ def createpricelistdrom(session: Session = Depends(get_products_session)):
     try:
         in_stock, on_request = create_drom_pricelists(session, datetime.datetime.now())
         logger.info(f"Прайс-листы Дрома сформированы: в наличии: {in_stock} | под заказ: {on_request}")
+        send_telegram(f"Дром: в наличии {in_stock}, под заказ {on_request}")
         return DromPricelistsResponse(
             in_stock=in_stock,
             on_request=on_request)
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-листы Дрома")
+        send_telegram(f"Дром: прайс-лист не сформирован — {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistvk",
@@ -40,11 +43,13 @@ def createpricelistvk(session: Session = Depends(get_products_session)):
     try:
         offers = create_vk_pricelist(session, datetime.datetime.now())
         logger.info(f"Прайс-лист ВК сформирован: {offers} позиций")
+        send_telegram(f"ВК: {offers} позиций")
         return PricelistsResponse(
             offers=offers,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист ВК")
+        send_telegram(f"ВК: прайс-лист не сформирован — {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelist2gis",
@@ -55,11 +60,13 @@ def createpricelist2gis(session: Session = Depends(get_products_session)):
     try:
         offers = create_2gis_pricelist(session, datetime.datetime.now())
         logger.info(f"Прайс-лист 2ГИС сформирован: {offers} позиций")
+        send_telegram(f"2ГИС: {offers} позиций")
         return PricelistsResponse(
             offers=offers,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист 2ГИС")
+        send_telegram(f"2ГИС: прайс-лист не сформирован — {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistavito",
@@ -71,12 +78,14 @@ def createpricelistavito(session: Session = Depends(get_products_session)):
     try:
         offers, to_fix = create_avito_pricelist(session)
         logger.info(f"Прайс-лист Авито сформирован: {offers} позиций, {to_fix} на исправление")
+        send_telegram(f"Авито: {offers} позиций, {to_fix} на исправление")
         return AvitoPricelistsResponse(
             offers=offers,
             to_fix=to_fix,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист Авито")
+        send_telegram(f"Авито: прайс-лист не сформирован — {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 '''

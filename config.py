@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Уведомления
     telegram_bot_key: SecretStr = Field(validation_alias="TELEGRAMBOTKEY")
     admin_telegram_id: int = Field(validation_alias="ADMINTELEGRAMID")
+    # Прокси для Telegram, например socks5h://127.0.0.1:7890 (на сервере — mihomo); пусто — без прокси
+    telegram_proxy: str | None = Field(default=None, validation_alias="TELEGRAMPROXY")
 
     # Google Sheets
     unknown_sheet_cell: str = Field(validation_alias="UNKNOWNSHEETCELL")
