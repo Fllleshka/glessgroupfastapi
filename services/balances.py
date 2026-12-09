@@ -20,6 +20,11 @@ BALANCE_USER_KEYS: tuple[str, ...] = ("SEKACHEV",)
 BalanceStatus = Literal["ok", "low", "unknown"]
 
 
+# Не удалось получить баланс площадки; текст без секретов, его можно показывать и отправлять
+class BalanceSourceError(Exception):
+    pass
+
+
 # Итог проверки баланса
 @dataclass(frozen=True)
 class BalanceForecast:

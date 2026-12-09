@@ -22,6 +22,7 @@ screenshots/
 
 # Тестовые Excel-файлы (в них реальные графики сотрудников)
 routers/tests/files/
+routers/tests/tovar_out_new.xml
 
 # macOS
 .DS_Store
@@ -30,6 +31,10 @@ routers/tests/files/
 .idea/workspace.xml
 .idea/dictionaries/
 .idea/shelf/
+.idea/dbnavigator.xml
 
 # Служебная папка для сертификатов на Windows Server
 .well-known/
+
+# Сессия кабинета Дрома (cookie) для проверки баланса
+databasedata/drom_cookie.txt

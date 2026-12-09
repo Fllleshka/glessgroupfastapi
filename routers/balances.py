@@ -1,19 +1,44 @@
 import logging
+from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database.engine import get_balances_session, get_users_session
 from schemas.modelresponse import BalanceResponse
-from services.avito_api import fetch_avito_balance, AvitoApiError
-from services.balances import save_and_forecast, balance_recipients
+from services.avito_api import fetch_avito_balance
+from services.drom_balance import fetch_drom_balance
+from services.balances import save_and_forecast, balance_recipients, BalanceSourceError
 from services.notifications import notify_balance, notify_balance_error
 
 # Объявление роутера балансов рекламных кабинетов
 balances = APIRouter()
 # Объявление логгера
 logger = logging.getLogger(__name__)
+
+
+# Общий порядок для всех площадок: баланс → история и прогноз → уведомление → ответ
+def check_balance(platform: str, fetch: Callable[[], Decimal],
+                  session: Session, users_session: Session) -> BalanceResponse:
+    recipients = balance_recipients(users_session)
+    try:
+        amount = fetch()
+    except BalanceSourceError as e:
+        logger.warning(f"Не удалось получить баланс {platform}: {e}")
+        notify_balance_error(platform, str(e), recipients)
+        raise HTTPException(status_code=502, detail=str(e)) from e
+
+    forecast = save_and_forecast(session, platform, amount, datetime.now())
+    logger.info(f"Баланс {platform}: {forecast.amount} ₽ | расход в день: {forecast.daily_spend} | "
+                f"хватит на: {forecast.days_left} | статус: {forecast.status}")
+    notify_balance(platform, forecast, recipients)
+    return BalanceResponse(platform=platform,
+                           amount=round(forecast.amount),
+                           daily_spend=None if forecast.daily_spend is None else round(forecast.daily_spend),
+                           days_left=forecast.days_left,
+                           status=forecast.status)
 
 
 @balances.post("/balanceavito",
@@ -23,20 +48,14 @@ logger = logging.getLogger(__name__)
                            "за 7 дней и на сколько дней хватит денег; присылает карточку в Telegram")
 def balanceavito(session: Session = Depends(get_balances_session),
                  users_session: Session = Depends(get_users_session)):
-    recipients = balance_recipients(users_session)
-    try:
-        amount = fetch_avito_balance()
-    except AvitoApiError as e:
-        logger.warning(f"Не удалось получить баланс Авито: {e}")
-        notify_balance_error("avito", str(e), recipients)
-        raise HTTPException(status_code=502, detail=str(e)) from e
+    return check_balance("avito", fetch_avito_balance, session, users_session)
 
-    forecast = save_and_forecast(session, "avito", amount, datetime.now())
-    logger.info(f"Баланс Авито: {forecast.amount} ₽ | расход в день: {forecast.daily_spend} | "
-                f"хватит на: {forecast.days_left} | статус: {forecast.status}")
-    notify_balance("avito", forecast, recipients)
-    return BalanceResponse(platform="avito",
-                           amount=round(forecast.amount),
-                           daily_spend=None if forecast.daily_spend is None else round(forecast.daily_spend),
-                           days_left=forecast.days_left,
-                           status=forecast.status)
+
+@balances.post("/balancedrom",
+               summary="Баланс кабинета Дрома",
+               response_model=BalanceResponse,
+               description="Открывает кабинет Дрома (baza.drom.ru/personal) с сохранённой сессией из "
+                           "databasedata/drom_cookie.txt и берёт баланс со страницы; дальше — как у Авито")
+def balancedrom(session: Session = Depends(get_balances_session),
+                users_session: Session = Depends(get_users_session)):
+    return check_balance("drom", fetch_drom_balance, session, users_session)

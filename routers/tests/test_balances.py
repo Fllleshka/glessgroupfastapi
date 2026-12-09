@@ -4,6 +4,7 @@ import pytest
 
 from routers import balances
 from services.avito_api import AvitoApiError
+from services.drom_balance import DromBalanceError, DROM_SESSION_EXPIRED
 from services.balances import BalanceForecast
 
 
@@ -50,3 +51,29 @@ def test_balance_avito_error(client, monkeypatch, fake):
     assert response.json() == {"detail": "Авито ответил HTTP 401 на /token/"}
     assert calls["saved"] == []
     assert calls["error"] == [("avito", "Авито ответил HTTP 401 на /token/", [111])]
+
+
+def test_balance_drom(client, monkeypatch, fake):
+    calls, forecast = fake
+    monkeypatch.setattr(balances, "fetch_drom_balance", lambda: Decimal("4422"))
+
+    response = client.post("/api/v1/balancedrom")
+
+    assert response.status_code == 200
+    assert response.json()["platform"] == "drom"
+    assert calls["saved"] == [("drom", Decimal("4422"))]
+    assert calls["notify"] == [("drom", forecast, [111])]
+
+
+def test_balance_drom_session_expired(client, monkeypatch, fake):
+    calls, forecast = fake
+
+    def expired():
+        raise DromBalanceError(DROM_SESSION_EXPIRED)
+
+    monkeypatch.setattr(balances, "fetch_drom_balance", expired)
+
+    response = client.post("/api/v1/balancedrom")
+
+    assert response.status_code == 502
+    assert calls["error"] == [("drom", DROM_SESSION_EXPIRED, [111])]

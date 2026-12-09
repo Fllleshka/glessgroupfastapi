@@ -3,13 +3,14 @@ from decimal import Decimal, ROUND_HALF_UP
 import requests
 
 from config import get_settings
+from services.balances import BalanceSourceError
 
 AVITO_API_URL = "https://api.avito.ru"
 AVITO_TIMEOUT = 20
 
 
 # Ошибка API Авито; текст без ключей и токенов, его можно показывать и отправлять
-class AvitoApiError(Exception):
+class AvitoApiError(BalanceSourceError):
     pass
 
 
