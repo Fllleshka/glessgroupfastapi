@@ -1,9 +1,9 @@
-from sqlalchemy import String, Integer, BigInteger, Text, Boolean, Date, Numeric
+from sqlalchemy import String, Integer, BigInteger, Text, Boolean, Date, DateTime, Numeric
 from sqlalchemy.orm import Mapped, mapped_column
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
-from database.engine import UsersBase, ProductsBase
+from database.engine import UsersBase, ProductsBase, BalancesBase
 
 # Таблица пользователей
 class Users(UsersBase):
@@ -93,3 +93,15 @@ class Products(ProductsBase):
     type_body: Mapped[str | None] = mapped_column(String(50))
     # Синонимы
     synonym: Mapped[str | None] = mapped_column(String(200))
+
+# История балансов рекламных кабинетов (по ней считается средний расход)
+class BalanceHistory(BalancesBase):
+    __tablename__ = "balance_history"
+    # id
+    id: Mapped[int] = mapped_column(primary_key = True)
+    # Площадка: avito, drom, yandex_direct
+    platform: Mapped[str] = mapped_column(String(30), index = True)
+    # Когда проверяли (время сервера)
+    checked_at: Mapped[datetime] = mapped_column(DateTime, index = True)
+    # Баланс в рублях
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))

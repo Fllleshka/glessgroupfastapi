@@ -75,6 +75,46 @@ def callcenter_message(day: date, results: list, not_in_schedule: list[str], mom
     return "\n".join([header, *lines, summary, format_time(moment)])
 
 
+# Площадки балансов: название и что пополнять
+BALANCE_PLATFORMS = {
+    "avito": ("Авито", "аванс"),
+    "drom": ("Дром", "баланс"),
+    "yandex_direct": ("Яндекс Директ", "общий счёт"),
+}
+
+
+# Слово «день» в нужной форме: 1 день, 2 дня, 5 дней
+def days_word(count: int) -> str:
+    if count % 10 == 1 and count % 100 != 11:
+        return "день"
+    if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+        return "дня"
+    return "дней"
+
+
+# Сумма в рублях со знаком: «+1 200 ₽», «−1 400 ₽»
+def format_change(value) -> str:
+    sign = "+" if value > 0 else "−" if value < 0 else ""
+    return f"{sign}{format_count(int(abs(value)))} ₽"
+
+
+# Карточка баланса. forecast — объект с полями amount, daily_spend, days_left, day_change, status
+def balance_message(platform: str, forecast, moment: datetime) -> str:
+    title, what = BALANCE_PLATFORMS[platform]
+    headers = {"ok": f"🟢 {title}: баланс в порядке",
+               "low": f"🔴 {title}: пора пополнить {what}",
+               "unknown": f"⚪ {title}: прогноз появится позже"}
+    lines = [headers[forecast.status], f"Баланс: {format_count(int(forecast.amount))} ₽"]
+    if forecast.days_left is not None:
+        lines.append(f"Хватит на: ~{forecast.days_left} {days_word(forecast.days_left)}")
+    if forecast.daily_spend is not None:
+        lines.append(f"Средний расход: {format_count(int(forecast.daily_spend))} ₽/день (за 7 дней)")
+    if forecast.day_change is not None:
+        lines.append(f"За сутки: {format_change(forecast.day_change)}")
+    lines.append(format_time(moment))
+    return "\n".join(lines)
+
+
 # Имя файла выгрузки 1С из настроек (путь может быть сетевым, с обратными слэшами)
 def products_file_name() -> str:
     return PureWindowsPath(get_settings().products_file).name
@@ -113,3 +153,25 @@ def notify_callcenter(day: date, results: list, not_in_schedule: list[str]) -> N
 def notify_callcenter_error(reason: str) -> None:
     notify(lambda: "\n".join(["❌ Активация менеджеров НЕ выполнена", f"Причина: {reason}",
                                 format_time(datetime.now())]))
+
+
+# Отправка нескольким получателям: администратору (ADMINTELEGRAMID) и дополнительным
+def notify_many(build, recipients: list[int]) -> None:
+    try:
+        text = build()
+    except Exception as e:
+        logger.warning(f"Не удалось подготовить уведомление: {type(e).__name__}")
+        return
+    send_telegram(text)
+    for chat_id in recipients:
+        send_telegram(text, chat_id)
+
+
+def notify_balance(platform: str, forecast, recipients: list[int]) -> None:
+    notify_many(lambda: balance_message(platform, forecast, datetime.now()), recipients)
+
+
+def notify_balance_error(platform: str, reason: str, recipients: list[int]) -> None:
+    title = BALANCE_PLATFORMS[platform][0]
+    notify_many(lambda: "\n".join([f"❌ {title}: не удалось получить баланс", f"Причина: {reason}",
+                                     format_time(datetime.now())]), recipients)

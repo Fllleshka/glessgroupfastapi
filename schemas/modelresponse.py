@@ -38,3 +38,10 @@ class PricelistsResponse(BaseModel):
 class AvitoPricelistsResponse(BaseModel):
     offers: int
     to_fix: int
+
+class BalanceResponse(BaseModel):
+    platform: str
+    amount: float
+    daily_spend: float | None
+    days_left: int | None
+    status: str

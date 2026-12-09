@@ -15,6 +15,8 @@ from routers.callcenter import call_center
 from routers.products import products
 # Импорт роутера создания прайс-листов
 from routers.pricelists import pricelists
+# Импорт роутера балансов рекламных кабинетов
+from routers.balances import balances
 
 '''
 # Импорт роутера для проверки актуальности файлов
@@ -40,6 +42,7 @@ def routers(app: FastAPI) -> None:
     app.include_router(call_center, prefix="/api/v1", tags=["CallCenter"])
     app.include_router(products, prefix="/api/v1", tags=["Products"])
     app.include_router(pricelists, prefix="/api/v1", tags=["Прайс листы"])
+    app.include_router(balances, prefix="/api/v1", tags=["Балансы"])
     '''
     app.include_router(uptodatefiles, prefix="/api/v1", tags=["UpToDatesFiles"])
     app.include_router(uptodatefilesin1c, prefix="/api/v1", tags=["UpToDatesFilesIn1C7.3"])

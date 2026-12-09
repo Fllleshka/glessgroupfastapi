@@ -6,7 +6,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 # Импорт движков баз данных
-from database.engine import usersdatabaseengine, productsdatabaseengine
+from database.engine import usersdatabaseengine, productsdatabaseengine, balancesdatabaseengine
 # Импорт логгера
 from functions.startfunctions import logger
 
@@ -17,6 +17,7 @@ check_status = APIRouter()
 DATABASES = {
     "users": (usersdatabaseengine, "users"),
     "products": (productsdatabaseengine, "products"),
+    "balances": (balancesdatabaseengine, "balance_history"),
 }
 
 

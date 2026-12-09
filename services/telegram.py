@@ -9,10 +9,10 @@ TELEGRAM_TIMEOUT = 15
 
 logger = logging.getLogger(__name__)
 
-# Отправка уведомления в Telegram.
+# Отправка уведомления в Telegram (по умолчанию — администратору, ADMINTELEGRAMID).
 # Ошибки не пробрасываются: уведомление не должно ломать то, о чём оно сообщает.
 # Текст исключения в лог не пишем — в нём адрес запроса с токеном бота.
-def send_telegram(text: str) -> bool:
+def send_telegram(text: str, chat_id: int | None = None) -> bool:
     try:
         settings = get_settings()
         token = settings.telegram_bot_key.get_secret_value()
@@ -20,7 +20,7 @@ def send_telegram(text: str) -> bool:
         if settings.telegram_proxy:
             proxies = {"http": settings.telegram_proxy, "https": settings.telegram_proxy}
         response = requests.post(f"{TELEGRAM_API_URL}/bot{token}/sendMessage",
-                                 json={"chat_id": settings.admin_telegram_id, "text": text},
+                                 json={"chat_id": chat_id or settings.admin_telegram_id, "text": text},
                                  proxies=proxies,
                                  timeout=TELEGRAM_TIMEOUT)
     except Exception as e:

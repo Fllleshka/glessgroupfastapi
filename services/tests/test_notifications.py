@@ -5,6 +5,9 @@ import pytest
 
 from services import notifications
 from services.notifications import format_count, pricelist_message, error_message, products_message, callcenter_message
+from services.notifications import balance_message, days_word, notify_balance
+from services.balances import BalanceForecast
+from decimal import Decimal
 from services.notifications import notify_pricelist, notify_products, notify_products_error
 
 MOMENT = datetime(2026, 12, 9, 17, 43)
@@ -131,3 +134,43 @@ def test_callcenter_message_errors():
     assert lines[0] == "⚠️ Call-центр на 10.12.2026: есть ошибки"
     assert lines[2] == "❌ Козлов (204) — не удалось включить"
     assert lines[3] == "Включено: 1 · Выключено: 0 · Нет в графике: 0 · Ошибок: 1"
+
+
+
+@pytest.mark.parametrize("count, word", [(1, "день"), (2, "дня"), (4, "дня"), (5, "дней"), (11, "дней"),
+                                         (12, "дней"), (21, "день"), (22, "дня"), (17, "дней")])
+def test_days_word(count, word):
+    assert days_word(count) == word
+
+
+# Баланс: пора пополнить
+def test_balance_message_low():
+    forecast = BalanceForecast(Decimal("2900"), Decimal("1067"), 2, Decimal("-1400"), "low")
+
+    assert balance_message("avito", forecast, MOMENT) == ("🔴 Авито: пора пополнить аванс\n"
+                                                          "Баланс: 2 900 ₽\n"
+                                                          "Хватит на: ~2 дня\n"
+                                                          "Средний расход: 1 067 ₽/день (за 7 дней)\n"
+                                                          "За сутки: −1 400 ₽\n"
+                                                          "09.12.2026 17:43")
+
+
+# Баланс: в порядке, после пополнения; прогноза ещё нет
+def test_balance_message_ok_and_unknown():
+    ok = BalanceForecast(Decimal("18300"), Decimal("1067"), 17, Decimal("15000"), "ok")
+    unknown = BalanceForecast(Decimal("18300"), None, None, None, "unknown")
+
+    assert balance_message("avito", ok, MOMENT).splitlines()[:2] == ["🟢 Авито: баланс в порядке", "Баланс: 18 300 ₽"]
+    assert "За сутки: +15 000 ₽" in balance_message("avito", ok, MOMENT)
+    assert balance_message("avito", unknown, MOMENT).splitlines() == ["⚪ Авито: прогноз появится позже",
+                                                                       "Баланс: 18 300 ₽", "09.12.2026 17:43"]
+
+
+# Баланс уходит администратору и дополнительным получателям
+def test_notify_balance(monkeypatch):
+    sent = []
+    monkeypatch.setattr(notifications, "send_telegram", lambda text, chat_id=None: sent.append(chat_id))
+
+    notify_balance("avito", BalanceForecast(Decimal("100"), None, None, None, "unknown"), [111, 222])
+
+    assert sent == [None, 111, 222]
