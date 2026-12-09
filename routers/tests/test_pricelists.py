@@ -9,7 +9,10 @@ from routers import pricelists
 @pytest.fixture(autouse=True)
 def telegram_messages(monkeypatch):
     messages = []
-    monkeypatch.setattr(pricelists, "send_telegram", messages.append)
+    monkeypatch.setattr(pricelists, "notify_pricelist",
+                        lambda header, files, lines: messages.append((header, files, lines)))
+    monkeypatch.setattr(pricelists, "notify_pricelist_error",
+                        lambda header, files, reason: messages.append((header, files, reason)))
     return messages
 
 # Тестирование успешной генерации прайс-листов Дрома
@@ -96,7 +99,9 @@ def test_create_price_list_avito(client, monkeypatch, telegram_messages):
 
     assert response.status_code == 200
     assert response.json() == {"offers": 12300, "to_fix": 340}
-    assert telegram_messages == ["Авито: 12300 позиций, 340 на исправление"]
+    assert telegram_messages == [("Прайс-лист Авито обновлён",
+                                  ["avitooutputinstock_new.xml", "avitooutputinstock_tofix_new.xlsx"],
+                                  ["Позиций: 12 300", "На исправление: 340 → avitooutputinstock_tofix_new.xlsx"])]
 
 # Тестирование ошибки ручки Авито
 def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages):
@@ -109,4 +114,4 @@ def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages
 
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
-    assert telegram_messages == ["Авито: прайс-лист не сформирован — нет доступа"]
+    assert telegram_messages == [("Прайс-лист Авито НЕ сформирован", ["avitooutputinstock_new.xml"], "нет доступа")]

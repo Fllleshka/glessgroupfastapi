@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     pricelists_folder: str = Field(validation_alias="PRICELISTSFOLDER")
     photos_folder: str = Field(validation_alias="PHOTOFOLDER")
     photos_url: str = Field(validation_alias="PHOTOURL")
+    # Адрес папки с прайс-листами в интернете, для ссылок в уведомлениях (например https://gless.group/files/)
+    pricelists_url: str | None = Field(default=None, validation_alias="PRICELISTSURL")
 
 @lru_cache
 def get_settings() -> Settings:

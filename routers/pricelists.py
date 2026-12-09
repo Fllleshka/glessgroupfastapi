@@ -5,11 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database.engine import get_products_session
-from services.doublegis import create_2gis_pricelist
-from services.drom import create_drom_pricelists
-from services.vk import create_vk_pricelist
-from services.avito import create_avito_pricelist
-from services.telegram import send_telegram
+from services.doublegis import create_2gis_pricelist, DOUBLEGIS_FILE
+from services.drom import create_drom_pricelists, DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE
+from services.vk import create_vk_pricelist, VK_FILE
+from services.avito import create_avito_pricelist, AVITO_FILE, AVITO_TOFIX_FILE
+from services.notifications import notify_pricelist, notify_pricelist_error, format_count
 from schemas.modelresponse import DromPricelistsResponse, PricelistsResponse, AvitoPricelistsResponse
 
 
@@ -26,13 +26,15 @@ def createpricelistdrom(session: Session = Depends(get_products_session)):
     try:
         in_stock, on_request = create_drom_pricelists(session, datetime.datetime.now())
         logger.info(f"Прайс-листы Дрома сформированы: в наличии: {in_stock} | под заказ: {on_request}")
-        send_telegram(f"Дром: в наличии {in_stock}, под заказ {on_request}")
+        notify_pricelist("Прайс-листы Дрома обновлены",
+                         [DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE],
+                         [f"В наличии: {format_count(in_stock)}", f"Под заказ: {format_count(on_request)}"])
         return DromPricelistsResponse(
             in_stock=in_stock,
             on_request=on_request)
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-листы Дрома")
-        send_telegram(f"Дром: прайс-лист не сформирован — {e}")
+        notify_pricelist_error("Прайс-листы Дрома НЕ сформированы", [DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE], str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistvk",
@@ -43,13 +45,13 @@ def createpricelistvk(session: Session = Depends(get_products_session)):
     try:
         offers = create_vk_pricelist(session, datetime.datetime.now())
         logger.info(f"Прайс-лист ВК сформирован: {offers} позиций")
-        send_telegram(f"ВК: {offers} позиций")
+        notify_pricelist("Прайс-лист ВК обновлён", [VK_FILE], [f"Позиций: {format_count(offers)}"])
         return PricelistsResponse(
             offers=offers,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист ВК")
-        send_telegram(f"ВК: прайс-лист не сформирован — {e}")
+        notify_pricelist_error("Прайс-лист ВК НЕ сформирован", [VK_FILE], str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelist2gis",
@@ -60,13 +62,13 @@ def createpricelist2gis(session: Session = Depends(get_products_session)):
     try:
         offers = create_2gis_pricelist(session, datetime.datetime.now())
         logger.info(f"Прайс-лист 2ГИС сформирован: {offers} позиций")
-        send_telegram(f"2ГИС: {offers} позиций")
+        notify_pricelist("Прайс-лист 2ГИС обновлён", [DOUBLEGIS_FILE], [f"Позиций: {format_count(offers)}"])
         return PricelistsResponse(
             offers=offers,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист 2ГИС")
-        send_telegram(f"2ГИС: прайс-лист не сформирован — {e}")
+        notify_pricelist_error("Прайс-лист 2ГИС НЕ сформирован", [DOUBLEGIS_FILE], str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistavito",
@@ -78,14 +80,17 @@ def createpricelistavito(session: Session = Depends(get_products_session)):
     try:
         offers, to_fix = create_avito_pricelist(session)
         logger.info(f"Прайс-лист Авито сформирован: {offers} позиций, {to_fix} на исправление")
-        send_telegram(f"Авито: {offers} позиций, {to_fix} на исправление")
+        notify_pricelist("Прайс-лист Авито обновлён",
+                         [AVITO_FILE, AVITO_TOFIX_FILE],
+                         [f"Позиций: {format_count(offers)}",
+                          f"На исправление: {format_count(to_fix)} → {AVITO_TOFIX_FILE}"])
         return AvitoPricelistsResponse(
             offers=offers,
             to_fix=to_fix,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист Авито")
-        send_telegram(f"Авито: прайс-лист не сформирован — {e}")
+        notify_pricelist_error("Прайс-лист Авито НЕ сформирован", [AVITO_FILE], str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 '''

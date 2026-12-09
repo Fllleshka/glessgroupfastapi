@@ -9,6 +9,7 @@ from database.engine import get_products_session
 from services.products import sync_products_from_file, ProductsSyncAbortedError
 from schemas.modelresponse import SyncProductsResponse
 from services.smb import SmbFileNotFoundError, SmbUnavailableError
+from services.notifications import notify_products, notify_products_error
 
 
 # Объявления роутера
@@ -25,13 +26,17 @@ def syncproducts(session: Session = Depends(get_products_session)):
     try:
         result = sync_products_from_file(session, today)
         logger.info(f"Выгрузка 1С загружена в базу: создано: {result.created} | изменено: {result.updated} | без изменений: {result.unchanged} | пропало: {result.lost}")
+        notify_products(result.created, result.updated, result.unchanged, result.lost)
         return result
     except (SmbFileNotFoundError, SmbUnavailableError) as e:
         logger.exception("Файл с данными из 1С недоступен")
+        notify_products_error("1С: файл выгрузки недоступен", str(e))
         raise HTTPException(status_code=503, detail=str(e)) from e
     except ProductsSyncAbortedError as e:
         logger.exception("Синхронизация отменена: в выгрузке слишком мало деталей")
+        notify_products_error("1С: синхронизация отменена", str(e), icon="⚠️")
         raise HTTPException(status_code=409, detail=str(e)) from e
     except ET.ParseError as e:
         logger.exception("Ошибка в файле из 1С")
+        notify_products_error("1С: ошибка в файле выгрузки", str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
