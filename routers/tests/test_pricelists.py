@@ -75,3 +75,27 @@ def test_create_price_list_2gis_os_error(client, monkeypatch):
 
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
+
+# Тестирование успешной генерации прайс листа Авито
+def test_create_price_list_avito(client, monkeypatch):
+    def fake_avito(session: Session):
+        return (12300, 340)
+
+    monkeypatch.setattr(pricelists, "create_avito_pricelist", fake_avito)
+
+    response = client.post("/api/v1/createpricelistavito")
+
+    assert response.status_code == 200
+    assert response.json() == {"offers": 12300, "to_fix": 340}
+
+# Тестирование ошибки ручки Авито
+def test_create_price_list_avito_os_error(client, monkeypatch):
+    def broken_avito(session: Session):
+        raise PermissionError("нет доступа")
+
+    monkeypatch.setattr(pricelists, "create_avito_pricelist", broken_avito)
+
+    response = client.post("/api/v1/createpricelistavito")
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "нет доступа"}

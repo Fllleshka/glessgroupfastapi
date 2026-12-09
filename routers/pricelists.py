@@ -8,7 +8,8 @@ from database.engine import get_products_session
 from services.doublegis import create_2gis_pricelist
 from services.drom import create_drom_pricelists
 from services.vk import create_vk_pricelist
-from schemas.modelresponse import DromPricelistsResponse, PricelistsResponse
+from services.avito import create_avito_pricelist
+from schemas.modelresponse import DromPricelistsResponse, PricelistsResponse, AvitoPricelistsResponse
 
 
 # Объявления роутер для работы с прайс-листами
@@ -59,6 +60,23 @@ def createpricelist2gis(session: Session = Depends(get_products_session)):
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист 2ГИС")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+@pricelists.post("/createpricelistavito",
+                 summary="Формируем прайс лист для Авито",
+                 response_model=AvitoPricelistsResponse,
+                 description="Формируются два файла: прайс лист в наличии avitooutputinstock_new.xml "
+                             "и список позиций на исправление avitooutputinstock_tofix_new.xlsx")
+def createpricelistavito(session: Session = Depends(get_products_session)):
+    try:
+        offers, to_fix = create_avito_pricelist(session)
+        logger.info(f"Прайс-лист Авито сформирован: {offers} позиций, {to_fix} на исправление")
+        return AvitoPricelistsResponse(
+            offers=offers,
+            to_fix=to_fix,
+        )
+    except OSError as e:
+        logger.exception("Не удалось сформировать прайс-лист Авито")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 '''

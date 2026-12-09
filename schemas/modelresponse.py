@@ -34,3 +34,7 @@ class DromPricelistsResponse(BaseModel):
 
 class PricelistsResponse(BaseModel):
     offers: int
+
+class AvitoPricelistsResponse(BaseModel):
+    offers: int
+    to_fix: int
