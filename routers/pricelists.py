@@ -35,7 +35,7 @@ def createpricelistdrom(session: Session = Depends(get_products_session)):
 @pricelists.post("/createpricelistvk",
                  summary="Формируем прайс лист для Вконтакте",
                  response_model=PricelistsResponse,
-                 description="Формируется файл прайс листа с позициями в наличии vkontakte_new.xml")
+                 description="Формируется файл прайс листа с позициями в наличии vkontakte.xml")
 def createpricelistvk(session: Session = Depends(get_products_session)):
     try:
         offers = create_vk_pricelist(session, datetime.datetime.now())
@@ -50,7 +50,7 @@ def createpricelistvk(session: Session = Depends(get_products_session)):
 @pricelists.post("/createpricelist2gis",
                  summary="Формируем прайс лист для 2ГИС",
                  response_model=PricelistsResponse,
-                 description="Формируется файл прайс листа с позициями в наличии 2gisoutputinstock_new.yml")
+                 description="Формируется файл прайс листа с позициями в наличии 2gisoutputinstock.yml")
 def createpricelist2gis(session: Session = Depends(get_products_session)):
     try:
         offers = create_2gis_pricelist(session, datetime.datetime.now())

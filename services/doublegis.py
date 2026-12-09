@@ -10,7 +10,7 @@ from services.pricelist_texts import INITIAL_PHRASE, NO_DESCRIPTION_PHRASE, END_
 from services.pricelists import SERVICE, ON_REQUEST
 from config import get_settings
 
-DOUBLEGIS_FILE = "2gisoutputinstock_new.yml"
+DOUBLEGIS_FILE = "2gisoutputinstock.yml"
 CONTRACT_PRODUCER = "Контракт"
 CONTRACT_VENDOR = "MAZDA"
 

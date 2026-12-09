@@ -11,7 +11,7 @@ from services.pricelists import build_photo_index, add_field, write_xml
 from services.pricelists import format_amount, load_active_products
 from services.pricelists import SERVICE, ON_REQUEST
 
-VK_FILE = "vkontakte_new.xml"
+VK_FILE = "vkontakte.xml"
 VK_MAX_OFFERS = 15000
 VK_MIN_DESCRIPTION = 16
 CONTRACT_PRODUCER = "Контракт"
