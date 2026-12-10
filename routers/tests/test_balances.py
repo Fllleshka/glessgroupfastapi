@@ -77,3 +77,15 @@ def test_balance_drom_session_expired(client, monkeypatch, fake):
 
     assert response.status_code == 502
     assert calls["error"] == [("drom", DROM_SESSION_EXPIRED, [111])]
+
+
+def test_balance_yandex_direct(client, monkeypatch, fake):
+    calls, forecast = fake
+    monkeypatch.setattr(balances, "fetch_yandex_direct_balance", lambda: Decimal("15000"))
+
+    response = client.post("/api/v1/balanceyandexdirect")
+
+    assert response.status_code == 200
+    assert response.json()["platform"] == "yandex_direct"
+    assert calls["saved"] == [("yandex_direct", Decimal("15000"))]
+    assert calls["notify"] == [("yandex_direct", forecast, [111])]

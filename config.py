@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # Авито API (ключи приложения, баланс аванса)
     avito_client_id: SecretStr | None = Field(default=None, validation_alias="AVITOAUTORIZATIONID")
     avito_client_secret: SecretStr | None = Field(default=None, validation_alias="AVITOAUTORIZATIONSECRET")
+
+    # Яндекс Директ API (OAuth-токен логина рекламного кабинета, баланс общего счёта)
+    yandex_direct_token: SecretStr | None = Field(default=None, validation_alias="YANDEXDIRECTTOKEN")
     # Адрес папки с прайс-листами в интернете, для ссылок в уведомлениях (например https://gless.group/files/)
     pricelists_url: str | None = Field(default=None, validation_alias="PRICELISTSURL")
 

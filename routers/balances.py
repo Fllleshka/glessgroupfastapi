@@ -10,6 +10,7 @@ from database.engine import get_balances_session, get_users_session
 from schemas.modelresponse import BalanceResponse
 from services.avito_api import fetch_avito_balance
 from services.drom_balance import fetch_drom_balance
+from services.yandex_direct import fetch_yandex_direct_balance
 from services.balances import save_and_forecast, balance_recipients, BalanceSourceError
 from services.notifications import notify_balance, notify_balance_error
 
@@ -59,3 +60,13 @@ def balanceavito(session: Session = Depends(get_balances_session),
 def balancedrom(session: Session = Depends(get_balances_session),
                 users_session: Session = Depends(get_users_session)):
     return check_balance("drom", fetch_drom_balance, session, users_session)
+
+
+@balances.post("/balanceyandexdirect",
+               summary="Баланс общего счёта Яндекс Директа",
+               response_model=BalanceResponse,
+               description="Получает баланс общего счёта через API Директа (Live 4, AccountManagement.Get) "
+                           "с токеном YANDEXDIRECTTOKEN; дальше — как у Авито")
+def balanceyandexdirect(session: Session = Depends(get_balances_session),
+                        users_session: Session = Depends(get_users_session)):
+    return check_balance("yandex_direct", fetch_yandex_direct_balance, session, users_session)
