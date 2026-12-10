@@ -13,8 +13,8 @@ from services.pricelists import ON_REQUEST, SERVICE
 from services.pricelists import build_photo_index, add_field, write_xml
 from services.pricelists import format_amount, load_active_products
 
-DROM_IN_STOCK_FILE = "dromoutputinstock_new.xml"
-DROM_ON_REQUEST_FILE = "dromoutputonrequest_new.xml"
+DROM_IN_STOCK_FILE = "dromoutputinstock.xml"
+DROM_ON_REQUEST_FILE = "dromoutputonrequest.xml"
 
 logger = logging.getLogger(__name__)
 

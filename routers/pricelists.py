@@ -74,8 +74,8 @@ def createpricelist2gis(session: Session = Depends(get_products_session)):
 @pricelists.post("/createpricelistavito",
                  summary="Формируем прайс лист для Авито",
                  response_model=AvitoPricelistsResponse,
-                 description="Формируются два файла: прайс лист в наличии avitooutputinstock_new.xml "
-                             "и список позиций на исправление avitooutputinstock_tofix_new.xlsx")
+                 description="Формируются два файла: прайс лист в наличии avitooutputinstock.xml "
+                             "и список позиций на исправление avitooutputinstock_tofix.xlsx")
 def createpricelistavito(session: Session = Depends(get_products_session)):
     try:
         offers, to_fix = create_avito_pricelist(session)

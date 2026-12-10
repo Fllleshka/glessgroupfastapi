@@ -33,14 +33,14 @@ def test_pricelist_message():
 
 # Несколько файлов и адрес без слэша в конце; без адреса — без ссылок
 def test_pricelist_message_two_files():
-    files = ["dromoutputinstock_new.xml", "dromoutputonrequest_new.xml"]
+    files = ["dromoutputinstock.xml", "dromoutputonrequest.xml"]
 
     with_url = pricelist_message("Прайс-листы Дрома обновлены", files, ["В наличии: 10"], "https://gless.group/files", MOMENT)
     without_url = pricelist_message("Прайс-листы Дрома обновлены", files, ["В наличии: 10"], None, MOMENT)
 
-    assert with_url.splitlines()[1] == "Файлы: dromoutputinstock_new.xml, dromoutputonrequest_new.xml"
-    assert with_url.splitlines()[3:5] == ["https://gless.group/files/dromoutputinstock_new.xml",
-                                          "https://gless.group/files/dromoutputonrequest_new.xml"]
+    assert with_url.splitlines()[1] == "Файлы: dromoutputinstock.xml, dromoutputonrequest.xml"
+    assert with_url.splitlines()[3:5] == ["https://gless.group/files/dromoutputinstock.xml",
+                                          "https://gless.group/files/dromoutputonrequest.xml"]
     assert "https://" not in without_url
 
 

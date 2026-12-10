@@ -132,12 +132,11 @@ glessgroupfastapi/
 ### Прайс-листы
 | Метод | Путь | Файлы | Ответ |
 |---|---|---|---|
-| POST | `/createpricelistdrom` | `dromoutputinstock_new.xml`, `dromoutputonrequest_new.xml` | `in_stock`, `on_request` |
-| POST | `/createpricelistavito` | `avitooutputinstock_new.xml`, `avitooutputinstock_tofix_new.xlsx` | `offers`, `to_fix` |
+| POST | `/createpricelistdrom` | `dromoutputinstock.xml`, `dromoutputonrequest.xml` | `in_stock`, `on_request` |
+| POST | `/createpricelistavito` | `avitooutputinstock.xml`, `avitooutputinstock_tofix.xlsx` | `offers`, `to_fix` |
 | POST | `/createpricelistvk` | `vkontakte.xml` | `offers` |
 | POST | `/createpricelist2gis` | `2gisoutputinstock.yml` | `offers` |
 
-Суффикс `_new` — у прайсов, которые ещё проверяются площадкой; после утверждения он убирается.
 
 **Авито:** заголовок собирается из частей названия до 100 символов; OEM приводится к латинице, цифрам и дефису (кириллица-двойники, второй номер, цвет после пробела, точки и слеши); бренд — по справочнику Авито без учёта регистра и пунктуации с ручными соответствиями; категория и подтип — по правилам названия, затем по группе каталога Mazda (`tab`). В Excel попадают позиции, которые стоит поправить в 1С, с причиной: в первую очередь новые товары без OEM, которые Авито не опубликует.
 
@@ -227,7 +226,7 @@ python -m pytest routers/tests services/tests -q
 ## 🗺 Планы
 
 - [ ] Роутер балансов: Авито (API), Дром, Яндекс Директ — с уведомлением, на сколько дней хватит средств
-- [ ] Перевести прайсы Дрома и Авито на постоянные имена файлов, отключить старые генераторы
+- [ ] Отключить старые генераторы прайсов (консольная версия)
 - [ ] Перенести или удалить старый код, убрать `dates.py` и лишние зависимости
 - [ ] Ночная проверка: обновилась ли выгрузка 1С, и общий отчёт за ночь
 - [ ] Масла и жидкости в прайсе Авито

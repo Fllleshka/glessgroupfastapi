@@ -16,8 +16,8 @@ from services.pricelists import add_field, build_photo_index, write_xml, load_ac
 from services.pricelists import SERVICE, ON_REQUEST
 
 # Файлы
-AVITO_FILE = "avitooutputinstock_new.xml"
-AVITO_TOFIX_FILE = "avitooutputinstock_tofix_new.xlsx"
+AVITO_FILE = "avitooutputinstock.xml"
+AVITO_TOFIX_FILE = "avitooutputinstock_tofix.xlsx"
 AVITO_BRANDS_FILE = Path(__file__).resolve().parent / "data" / "avito_brands.xml"
 
 # Постоянные поля объявления (как в рабочем прайсе)

@@ -100,8 +100,8 @@ def test_create_price_list_avito(client, monkeypatch, telegram_messages):
     assert response.status_code == 200
     assert response.json() == {"offers": 12300, "to_fix": 340}
     assert telegram_messages == [("Прайс-лист Авито обновлён",
-                                  ["avitooutputinstock_new.xml", "avitooutputinstock_tofix_new.xlsx"],
-                                  ["Позиций: 12 300", "На исправление: 340 → avitooutputinstock_tofix_new.xlsx"])]
+                                  ["avitooutputinstock.xml", "avitooutputinstock_tofix.xlsx"],
+                                  ["Позиций: 12 300", "На исправление: 340 → avitooutputinstock_tofix.xlsx"])]
 
 # Тестирование ошибки ручки Авито
 def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages):
@@ -114,4 +114,4 @@ def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages
 
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
-    assert telegram_messages == [("Прайс-лист Авито НЕ сформирован", ["avitooutputinstock_new.xml"], "нет доступа")]
+    assert telegram_messages == [("Прайс-лист Авито НЕ сформирован", ["avitooutputinstock.xml"], "нет доступа")]
