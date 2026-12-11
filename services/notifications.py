@@ -175,3 +175,177 @@ def notify_balance_error(platform: str, reason: str, recipients: list[int]) -> N
     title = BALANCE_PLATFORMS[platform][0]
     notify_many(lambda: "\n".join([f"❌ {title}: не удалось получить баланс", f"Причина: {reason}",
                                      format_time(datetime.now())]), recipients)
+
+
+# ---------- Фото товаров ----------
+
+# Слово по числу: plural(1, ("позиция", "позиции", "позиций")) → «позиция»
+def plural(count: int, forms: tuple[str, str, str]) -> str:
+    if count % 10 == 1 and count % 100 != 11:
+        return forms[0]
+    if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14):
+        return forms[1]
+    return forms[2]
+
+
+POSITIONS = ("позиция", "позиции", "позиций")
+SAMPLE_LIMIT = 5
+
+
+# Не больше 5 значений через запятую, остальные — «…и ещё N» (сообщение Telegram — до 4096 символов)
+def sample(items: list[str], limit: int = SAMPLE_LIMIT) -> str:
+    shown = ", ".join(items[:limit])
+    rest = len(items) - limit
+    return f"{shown} …и ещё {rest}" if rest > 0 else shown
+
+
+# Строки-пункты: не больше 5, остальные — «…и ещё N»
+def bullets(items: list[str], limit: int = SAMPLE_LIMIT) -> list[str]:
+    lines = [f"• {item}" for item in items[:limit]]
+    if len(items) > limit:
+        lines.append(f"…и ещё {len(items) - limit}")
+    return lines
+
+
+# Номер позиции из имени файла: 39430.jpg → 39430; не jpg — имя целиком
+def photo_number(name: str) -> str:
+    return name[:-4] if name.lower().endswith(".jpg") else name
+
+
+# Итог разбора фото. None — ничего не разобрано и ошибок записи нет: сообщение не нужно
+def photos_message(report, moment: datetime) -> str | None:
+    if not report.processed and not report.errors:
+        return None
+    lines = ["📷 Фото товаров"]
+    if report.processed:
+        count = len(report.processed)
+        lines.append(f"✅ Обработано: {count} {plural(count, POSITIONS)} ({report.photos} фото)")
+        lines.append(sample([number for number, _ in report.processed]))
+    if report.skipped:
+        lines.append(f"⏸ Отложено до следующего разбора: {len(report.skipped)}")
+        lines += bullets([f"{name} — {reason}" for name, reason in report.skipped])
+    if report.trimmed:
+        lines.append(f"✂️ Взяты первые 5 фото: " + sample([f"{number} (было {total})"
+                                                          for number, total in report.trimmed]))
+    if report.errors:
+        lines.append(f"❌ Не удалось записать: {len(report.errors)}")
+        lines += bullets([f"{number} — {reason}" for number, reason in report.errors])
+    lines.append(format_time(moment))
+    return "\n".join(lines)
+
+
+# С какого времени фото битое: сегодня — только время, раньше — с датой
+def since_time(since: datetime, moment: datetime) -> str:
+    return since.strftime("%H:%M") if since.date() == moment.date() else format_time(since)
+
+
+# Карточка о битом фото (второй разбор подряд или напоминание через сутки)
+def broken_photo_message(alert, moment: datetime) -> str:
+    header = "🔴 Фото товаров: битое изображение"
+    if alert.reminder:
+        header += " (напоминание)"
+    return "\n".join([header, f"Папка: {alert.number}", f"Файл: {alert.file}",
+                      f"Не открывается с {since_time(alert.since, moment)}, разбор отложен.",
+                      format_time(moment)])
+
+
+# Группы расхождений в карточке сравнения: поле SlotDiff и что с ним сделать
+COMPARE_GROUPS = [("only_main", "➕ Нет на 35 — скопировать с 215"),
+                  ("different", "🔄 Фото разные — заменить на 35 фото с 215"),
+                  ("only_site", "🗑 Есть только на 35 — удалить с 35"),
+                  ("wrong_case", "🔠 Имя не в нижнем регистре — переименовать")]
+
+
+def group_values(attr: str, names: list[str]) -> list[str]:
+    if attr == "wrong_case":
+        return [f"{name} → {name.lower()}" for name in names]
+    return [photo_number(name) for name in names]
+
+
+# Строка про совпавшие папки: «✅ Папка 2 совпадает» / «✅ Папки 2, 4 совпадают»
+def same_slots_line(slots: list[int]) -> str:
+    numbers = ", ".join(str(slot) for slot in slots)
+    return f"✅ Папка {numbers} совпадает" if len(slots) == 1 else f"✅ Папки {numbers} совпадают"
+
+
+# Карточка сравнения 215 ↔ 35: по каждой папке — номера и что сделает синхронизация
+def compare_photos_message(diffs: list, report_link: str | None, moment: datetime) -> str:
+    lines = ["🔍 Сравнение фото 215 ↔ 35"]
+    bad = [diff for diff in diffs if diff.total]
+    if not bad:
+        return "\n".join([*lines, "✅ 215 и 35 совпадают", format_time(moment)])
+    total = sum(diff.total for diff in bad)
+    folders = "папке" if len(bad) == 1 else "папках"
+    lines.append(f"Расхождений: {total} в {len(bad)} {folders} из {len(diffs)}")
+    for diff in bad:
+        lines += ["", f"📁 Папка {diff.slot}"]
+        for attr, title in COMPARE_GROUPS:
+            names = getattr(diff, attr)
+            if names:
+                lines += [f"{title} ({len(names)}):", sample(group_values(attr, names))]
+    same = [diff.slot for diff in diffs if not diff.total]
+    if same:
+        lines += ["", same_slots_line(same)]
+    if report_link:
+        lines.append(f"Полный список: {report_link}")
+    lines.append("Привести к одному виду: POST /api/v1/comparephotos?sync=true")
+    lines.append(format_time(moment))
+    return "\n".join(lines)
+
+
+# Карточка синхронизации 215 → 35: что сделано по каждой папке и осталось ли расхождение
+def sync_photos_message(results: list, diffs_after: list, report_link: str | None, moment: datetime) -> str:
+    lines = ["🔄 Синхронизация фото 215 → 35"]
+    for result in results:
+        if not result.total and not result.failed:
+            continue
+        lines += ["", f"📁 Папка {result.slot}"]
+        groups = [("➕ Скопировано на 35", [photo_number(n) for n in result.copied]),
+                  ("🔄 Заменено на 35", [photo_number(n) for n in result.replaced]),
+                  ("🗑 Удалено с 35", [photo_number(n) for n in result.deleted]),
+                  ("🔠 Переименовано", [f"{n} → {n.lower()} ({machine})" for machine, n in result.renamed])]
+        for title, values in groups:
+            if values:
+                lines += [f"{title} ({len(values)}):", sample(values)]
+        if result.failed:
+            lines.append(f"❌ Не удалось ({len(result.failed)}):")
+            lines += bullets([f"{name} — {reason}" for name, reason in result.failed])
+    if len(lines) == 1:
+        lines.append("Менять было нечего")
+    remaining = sum(diff.total for diff in diffs_after)
+    lines.append("")
+    if remaining:
+        lines.append(f"⚠️ Осталось расхождений: {remaining}")
+        if report_link:
+            lines.append(f"Полный список: {report_link}")
+    else:
+        lines.append("✅ 215 и 35 совпадают")
+    lines.append(format_time(moment))
+    return "\n".join(lines)
+
+
+# Ссылка на отчёт сравнения в папке прайс-листов; без PRICELISTSURL — просто имя файла
+def photos_report_link(file_name: str) -> str:
+    base_url = get_settings().pricelists_url
+    return f"{base_url.rstrip('/')}/{file_name}" if base_url else file_name
+
+
+def notify_photos(report) -> None:
+    if report.processed or report.errors:
+        notify(lambda: photos_message(report, datetime.now()))
+
+
+def notify_broken_photo(alert) -> None:
+    notify(lambda: broken_photo_message(alert, datetime.now()))
+
+
+def notify_photos_compare(diffs: list, report_link: str | None) -> None:
+    notify(lambda: compare_photos_message(diffs, report_link, datetime.now()))
+
+
+def notify_photos_sync(results: list, diffs_after: list, report_link: str | None) -> None:
+    notify(lambda: sync_photos_message(results, diffs_after, report_link, datetime.now()))
+
+
+def notify_photos_error(header: str, reason: str) -> None:
+    notify(lambda: "\n".join([f"❌ {header}", f"Причина: {reason}", format_time(datetime.now())]))

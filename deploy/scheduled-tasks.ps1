@@ -13,7 +13,8 @@ $Jobs = @(
     @{ Name = 'Баланс Авито';     Path = '/api/v1/balanceavito';        At = '11:00' },
     @{ Name = 'Баланс Дром';      Path = '/api/v1/balancedrom';         At = '11:05' },
     @{ Name = 'Баланс Яндекс Директ'; Path = '/api/v1/balanceyandexdirect'; At = '11:10' },
-    @{ Name = 'Чистка журналов';  Script = 'cleanup-logs.ps1';            At = '04:30' }
+    @{ Name = 'Чистка журналов';  Script = 'cleanup-logs.ps1';            At = '04:30' },
+    @{ Name = 'Разбор фото товаров'; Path = '/api/v1/processphotos';    At = '00:00'; Hourly = $true }
 )
 
 
@@ -27,7 +28,14 @@ foreach ($job in $Jobs) {
         $what = "POST $($job.Path)"
     }
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
-    $trigger = New-ScheduledTaskTrigger -Daily -At $job.At
+    # Hourly — каждый час, начиная с At; иначе раз в день в At
+    if ($job.Hourly) {
+        $trigger = New-ScheduledTaskTrigger -Once -At $job.At -RepetitionInterval (New-TimeSpan -Hours 1)
+        $when = "каждый час с $($job.At)"
+    } else {
+        $trigger = New-ScheduledTaskTrigger -Daily -At $job.At
+        $when = "ежедневно в $($job.At)"
+    }
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount
     $settings = New-ScheduledTaskSettingsSet `
         -StartWhenAvailable `
@@ -37,5 +45,5 @@ foreach ($job in $Jobs) {
     Register-ScheduledTask -TaskPath $TaskFolder -TaskName $job.Name `
         -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 
-    Write-Host "Задача '$($job.Name)': $what ежедневно в $($job.At)"
+    Write-Host "Задача '$($job.Name)': $what $when"
 }

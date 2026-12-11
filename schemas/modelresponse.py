@@ -45,3 +45,21 @@ class BalanceResponse(BaseModel):
     daily_spend: int | None
     days_left: int | None
     status: str
+
+class ProcessPhotosResponse(BaseModel):
+    processed: int
+    photos: int
+    skipped: int
+    errors: int
+
+class PhotoSlotResponse(BaseModel):
+    slot: int
+    only_main: int
+    only_site: int
+    different: int
+    wrong_case: int
+
+class ComparePhotosResponse(BaseModel):
+    synced: bool
+    differences: int
+    folders: list[PhotoSlotResponse]

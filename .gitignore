@@ -38,3 +38,6 @@ routers/tests/tovar_out_new.xml
 
 # Сессия кабинета Дрома (cookie) для проверки баланса
 databasedata/drom_cookie.txt
+
+# Состояние разбора фото (битые фото между запусками)
+databasedata/photos_state.json

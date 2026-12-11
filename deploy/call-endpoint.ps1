@@ -2,7 +2,7 @@
     [Parameter(Mandatory)] [string]$Path,
     [string]$HostName = 'apigless.gless.group',
     [string]$LogDir = 'E:\glessgroupfastapi\logs\scheduled',
-    [int]$TimeoutSec = 180
+    [int]$TimeoutSec = 600
 )
 
 $ErrorActionPreference = 'Stop'

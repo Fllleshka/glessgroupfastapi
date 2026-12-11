@@ -17,6 +17,8 @@ from routers.products import products
 from routers.pricelists import pricelists
 # Импорт роутера балансов рекламных кабинетов
 from routers.balances import balances
+# Импорт роутера фото товаров
+from routers.photos import photos
 
 '''
 # Импорт роутера для проверки актуальности файлов
@@ -25,8 +27,6 @@ from routers.uptodatefiles import uptodatefiles
 from routers.updatefilein1c_7_3 import uptodatefilesin1c
 # Импорт роутера для сбора различной статистики
 from routers.statistics import statcollection
-# Импорт роутера для работы с фотографиями
-from routers.photos import photos
 # Импорт роутера для работы с Авито
 from routers.avito import avito
 # Импорт роутера для работы с Дром
@@ -43,12 +43,12 @@ def routers(app: FastAPI) -> None:
     app.include_router(products, prefix="/api/v1", tags=["Products"])
     app.include_router(pricelists, prefix="/api/v1", tags=["Прайс листы"])
     app.include_router(balances, prefix="/api/v1", tags=["Балансы"])
+    app.include_router(photos, prefix="/api/v1", tags=["Фото товаров"])
     '''
     app.include_router(uptodatefiles, prefix="/api/v1", tags=["UpToDatesFiles"])
     app.include_router(uptodatefilesin1c, prefix="/api/v1", tags=["UpToDatesFilesIn1C7.3"])
     app.include_router(database, prefix="/api/v1", tags=["DataBase"])
     app.include_router(statcollection, prefix="/api/v1", tags=["Statistics"])
-    app.include_router(photos, prefix="/api/v1", tags=["Photos"])
     app.include_router(avito, prefix="/api/v1", tags=["Avito"])
     app.include_router(drom, prefix="/api/v1", tags=["Drom"])
     '''

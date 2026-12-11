@@ -45,14 +45,14 @@ python -m pytest services/tests/test_doublegis.py -v
 |---|---|
 | `main.py` | Приложение, подключение роутеров под префиксом `/api/v1` |
 | `config.py` | `Settings` (pydantic-settings из `.env`), `get_settings()` с `lru_cache` |
-| `routers/` | HTTP-слой. Подключены: `checkstatus`, `callcenter`, `products`, `pricelists` |
+| `routers/` | HTTP-слой. Подключены: `checkstatus`, `callcenter`, `products`, `pricelists`, `balances`, `photos` |
 | `services/` | Новая бизнес-логика (покрыта тестами) |
 | `schemas/` | Pydantic-модели ответов (`modelresponse.py`) |
 | `database/` | `engine.py` (две SQLite: `users.sqlite3`, `products.sqlite3` в `databasedata/`), `models.py`, `repository.py` |
 | `functions/` | **Старый код** из консольного приложения. Новое сюда не пишем |
 | `deploy/` | PowerShell-скрипты деплоя и задач Планировщика |
 
-Старые роутеры (`database`, `avito`, `drom`, `photos`, `uptodatefiles`, `updatefilein1c_7_3`, `statistics`) в `main.py` закомментированы. README частично описывает старую структуру.
+Старые роутеры (`database`, `avito`, `drom`, `uptodatefiles`, `updatefilein1c_7_3`, `statistics`) в `main.py` закомментированы. README частично описывает старую структуру.
 
 ## Прайс-листы (`services/`)
 
@@ -73,6 +73,14 @@ python -m pytest services/tests/test_doublegis.py -v
 - Новые прайсы пишутся в файлы `*_new` рядом со старыми. Переключение — сменой констант имён файлов, когда будут готовы все площадки.
 - `build_offer` у каждой площадки свой; общая логика выносится в `pricelists.py`, только когда она действительно одинаковая (правило трёх).
 
+## Фото товаров (`services/photos.py`, `routers/photos.py`)
+
+- 215 = `MAIN1CFOLDER` (папки 1–5 и «фото товара для выгрузки на сайт»), 35 = `PHOTOFOLDER` (папки сайта). 215 главная.
+- `process_inbox`: папка-номер → первые 5 фото → `convert_image` (EXIF, RGB, 1920×1440, обрезка до 1080) → `<номер>.jpg` нижним регистром в 1–5 на обеих машинах, исходная папка удаляется. Заменяем только по номерам.
+- Битые фото: `update_broken_state`, состояние в `databasedata/photos_state.json` (не коммитить).
+- `compare_photos` / `sync_photos`: сравнение по имени и размеру; ручка `POST /comparephotos?sync=false|true`. `photos_lock` не даёт запустить разбор и синхронизацию одновременно.
+- Старый `functions/photos.py` и `dates.py` не используются.
+
 ## Тесты
 
 - `services/tests`: `conftest.py` (фикстура `products_session` — SQLite в памяти), `factories.py` (`make_product`).
@@ -83,4 +91,4 @@ python -m pytest services/tests/test_doublegis.py -v
 
 ## Не коммитить
 
-`.env`, `dates.py`, `.idea/` (кроме общих файлов), `exportfiles/`, `routers/tests/tovar_out_new.xml`, базы `*.sqlite3`.
+`.env`, `dates.py`, `.idea/` (кроме общих файлов), `exportfiles/`, `routers/tests/tovar_out_new.xml`, базы `*.sqlite3`, `databasedata/drom_cookie.txt`, `databasedata/photos_state.json`.

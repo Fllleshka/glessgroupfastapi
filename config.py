@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     pricelists_folder: str = Field(validation_alias="PRICELISTSFOLDER")
     photos_folder: str = Field(validation_alias="PHOTOFOLDER")
     photos_url: str = Field(validation_alias="PHOTOURL")
+    # Папка фото 1С на 215: подпапки 1–5 и «фото товара для выгрузки на сайт»
+    main1c_folder: str | None = Field(default=None, validation_alias="MAIN1CFOLDER")
 
     # Авито API (ключи приложения, баланс аванса)
     avito_client_id: SecretStr | None = Field(default=None, validation_alias="AVITOAUTORIZATIONID")
