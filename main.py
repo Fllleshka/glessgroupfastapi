@@ -60,7 +60,7 @@ def mainapp() -> FastAPI:
     app = FastAPI(
         title="GlessGroup FastApi",
         description="Документация для сервиса GlessGroup.",
-        version="1.5.1",
+        version="2.0.0",
         docs_url="/documentation",
         lifespan=lifespan)
 
