@@ -251,32 +251,35 @@ class SlotDiff:
 
 
 # Файлы папки: имя в нижнем регистре → файл
-# Файлы папки: имя в нижнем регистре → (имя как есть, размер). Одним списком через os.scandir:
-# на Windows имя и размер приходят вместе со списком папки, без отдельного запроса по сети на каждый файл
-def files_by_name(folder: Path) -> dict[str, tuple[str, int]]:
+# Файлы папки: (имя, размер). Одним списком через os.scandir: на Windows имя и размер приходят
+# вместе со списком папки, без отдельного запроса по сети на каждый файл. Нет папки — пустой список
+def list_files(folder: Path) -> list[tuple[str, int]]:
     try:
         entries = os.scandir(folder)
     except FileNotFoundError:
-        return {}
-    result = {}
+        return []
     with entries:
-        for entry in entries:
-            if entry.is_file() and not is_system(Path(entry.name)):
-                result[entry.name.lower()] = (entry.name, entry.stat().st_size)
-    return result
+        return [(entry.name, entry.stat().st_size) for entry in entries
+                if entry.is_file() and not is_system(Path(entry.name))]
+
+
+# Файлы по имени в нижнем регистре. Если есть и 600.JPG, и 600.jpg (бывает только не на Windows),
+# здесь останется один — поэтому регистр проверяем по полному списку list_files
+def files_by_name(files: list[tuple[str, int]]) -> dict[str, tuple[str, int]]:
+    return {name.lower(): (name, size) for name, size in files}
 
 
 def compare_slot(main: Path, site: Path, slot: int) -> SlotDiff:
-    main_files = files_by_name(main / str(slot))
-    site_files = files_by_name(site / str(slot))
+    main_list, site_list = list_files(main / str(slot)), list_files(site / str(slot))
+    main_files, site_files = files_by_name(main_list), files_by_name(site_list)
     diff = SlotDiff(slot)
     diff.only_main = sorted(main_files[key][0] for key in main_files.keys() - site_files.keys())
     diff.only_site = sorted(site_files[key][0] for key in site_files.keys() - main_files.keys())
     diff.different = sorted(main_files[key][0] for key in main_files.keys() & site_files.keys()
                             if main_files[key][1] != site_files[key][1])
     # Неправильное имя считаем на каждой машине отдельно — как его переименует синхронизация
-    diff.wrong_case = sorted([("215", name) for name, _ in main_files.values() if name != name.lower()] +
-                             [("35", name) for name, _ in site_files.values() if name != name.lower()])
+    diff.wrong_case = sorted([("215", name) for name, _ in main_list if name != name.lower()] +
+                             [("35", name) for name, _ in site_list if name != name.lower()])
     return diff
 
 
@@ -306,7 +309,7 @@ class SlotSync:
 
 # Имена в нижний регистр. Через временное имя: на Windows переименование только регистра не всегда срабатывает
 def lower_names(folder: Path, machine: str, result: SlotSync) -> None:
-    for name, _ in files_by_name(folder).values():
+    for name, _ in list_files(folder):
         if name == name.lower():
             continue
         file = folder / name
