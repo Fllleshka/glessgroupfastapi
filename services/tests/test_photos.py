@@ -336,3 +336,35 @@ def test_write_compare_excel(roots, tmp_path):
                     (1, "400", "400.jpg", "Фото разные", "Заменить на 35 фото с 215"),
                     (1, "200", "200.jpg", "Есть только на 35", "Удалить с 35"),
                     (3, "500", "500.JPG", "Имя не в нижнем регистре", "Переименовать в нижний регистр")]
+
+
+# ---------- Доступ к папкам ----------
+
+# Ошибка доступа при проверке папки (WinError 1326) — PhotoFolderError, а не 500
+def test_folder_exists_access_error():
+    class Denied:
+        def is_dir(self):
+            raise OSError(1326, "Неверное имя пользователя или пароль")
+
+        def __str__(self):
+            return "\\\\192.168.20.215\\фото товара"
+
+    with pytest.raises(PhotoFolderError, match="Нет доступа к папке .*: Неверное имя пользователя или пароль"):
+        photos.folder_exists(Denied())
+
+
+# Ошибка подключения сетевой папки → PhotoFolderError
+def test_connect_folders_error(monkeypatch):
+    def broken(path):
+        raise photos.SmbError("Не удалось подключить \\\\215\\фото: нет доступа")
+
+    monkeypatch.setattr(photos, "connect_windows_share", broken)
+    with pytest.raises(PhotoFolderError, match="Не удалось подключить"):
+        photos.connect_folders(Path("a"), Path("b"))
+
+
+def test_connect_folders(monkeypatch):
+    calls = []
+    monkeypatch.setattr(photos, "connect_windows_share", calls.append)
+    photos.connect_folders(Path("\\\\215\\фото"), Path("\\\\35\\site"))
+    assert calls == [str(Path("\\\\215\\фото")), str(Path("\\\\35\\site"))]

@@ -9,6 +9,8 @@ from pathlib import Path
 from openpyxl import Workbook
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from services.smb import connect_windows_share, SmbError
+
 # Папка, куда кладовщики складывают папки с фото; лежит в MAIN1CFOLDER рядом с папками 1–5
 INBOX_NAME = "фото товара для выгрузки на сайт"
 # Сколько фото у позиции: по одному в папках 1–5
@@ -109,9 +111,26 @@ def save_photo(image: Image.Image, folder: Path, number: str) -> None:
     os.replace(temp, target)
 
 
+# Подключить сетевые папки 215 и 35 под FASTAPISMBUSER (у учётки пула IIS доступа к 215 нет)
+def connect_folders(*roots: Path) -> None:
+    for root in roots:
+        try:
+            connect_windows_share(str(root))
+        except SmbError as e:
+            raise PhotoFolderError(str(e)) from e
+
+
+# Есть ли папка; ошибка доступа (неверный логин, сервер недоступен) — понятное сообщение, а не 500
+def folder_exists(folder: Path) -> bool:
+    try:
+        return folder.is_dir()
+    except OSError as e:
+        raise PhotoFolderError(f"Нет доступа к папке {folder}: {e.strerror or e}") from e
+
+
 # Папки 1–5 должны быть на месте
 def check_slots(root: Path) -> None:
-    if not root.is_dir():
+    if not folder_exists(root):
         raise PhotoFolderError(f"Нет доступа к папке {root}")
     missing = [str(slot) for slot in range(1, PHOTO_SLOTS + 1) if not (root / str(slot)).is_dir()]
     if missing:
@@ -145,7 +164,7 @@ def update_broken_state(state: dict, broken_now: dict[str, str], keep: set[str],
 # на 215 (main) и на 35 (site), исходная папка удаляется. state — состояние битых фото с прошлого разбора
 def process_inbox(main: Path, site: Path, state: dict, now: datetime) -> tuple[ParseReport, dict]:
     inbox = main / INBOX_NAME
-    if not inbox.is_dir():
+    if not folder_exists(inbox):
         raise PhotoFolderError(f"Нет доступа к папке {inbox}")
     check_slots(main)
     check_slots(site)
@@ -255,7 +274,7 @@ def compare_slot(main: Path, site: Path, slot: int) -> SlotDiff:
 # показало бы «удалить всё с 35»
 def compare_photos(main: Path, site: Path) -> list[SlotDiff]:
     check_slots(main)
-    if not site.is_dir():
+    if not folder_exists(site):
         raise PhotoFolderError(f"Нет доступа к папке {site}")
     return [compare_slot(main, site, slot) for slot in range(1, PHOTO_SLOTS + 1)]
 

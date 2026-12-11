@@ -105,3 +105,69 @@ def test_retry_then_success(fake_open, sleeps):
     assert smb.read_smb_file(PATH) == b"file content"
     assert len(fake_open.calls) == 2
     assert sleeps == [smb.READ_DELAY]
+
+# ---------- Подключение сетевой папки средствами Windows ----------
+
+@pytest.mark.parametrize("path, expected", [
+    ("\\\\192.168.20.215\\фото товара\\", "\\\\192.168.20.215\\фото товара"),
+    ("\\\\192.168.20.215\\фото товара\\1", "\\\\192.168.20.215\\фото товара"),
+    ("E:\\photos", None),
+])
+def test_share_root(path, expected):
+    assert smb.share_root(path) == expected
+
+
+# Подмена WNetAddConnection2: запоминает вызовы, может бросить ошибку
+@pytest.fixture
+def windows(monkeypatch):
+    state = SimpleNamespace(calls=[], error=None)
+
+    def fake_add(root, user, password):
+        state.calls.append((root, user, password))
+        if state.error:
+            raise state.error
+
+    monkeypatch.setattr(smb.sys, "platform", "win32")
+    monkeypatch.setattr(smb, "add_windows_connection", fake_add)
+    return state
+
+
+def test_connect_windows_share(windows):
+    smb.connect_windows_share("\\\\192.168.20.215\\фото товара\\")
+    assert windows.calls == [("\\\\192.168.20.215\\фото товара", "DOMAIN\\user", "secret")]
+
+
+# Локальный путь не подключаем
+def test_connect_windows_share_local(windows):
+    smb.connect_windows_share("E:\\photos")
+    assert windows.calls == []
+
+
+# Не на Windows ничего не делаем
+def test_connect_windows_share_not_windows(windows, monkeypatch):
+    monkeypatch.setattr(smb.sys, "platform", "linux")
+    smb.connect_windows_share("\\\\192.168.20.215\\фото товара\\")
+    assert windows.calls == []
+
+
+class FakeWinError(Exception):
+    def __init__(self, winerror, strerror):
+        super().__init__(winerror, "WNetAddConnection2", strerror)
+        self.winerror = winerror
+        self.strerror = strerror
+
+
+# Уже подключена под другой учёткой — не ошибка
+def test_connect_windows_share_already_connected(windows):
+    windows.error = FakeWinError(1219, "Несколько подключений")
+    smb.connect_windows_share("\\\\192.168.20.215\\фото товара\\")
+
+
+# Неверный логин — понятная ошибка без пароля
+def test_connect_windows_share_error(windows):
+    windows.error = FakeWinError(1326, "Неверное имя пользователя или пароль.")
+    with pytest.raises(smb.SmbUnavailableError) as error:
+        smb.connect_windows_share("\\\\192.168.20.215\\фото товара\\")
+    assert str(error.value) == ("Не удалось подключить \\\\192.168.20.215\\фото товара: "
+                                "Неверное имя пользователя или пароль.")
+    assert "secret" not in str(error.value)

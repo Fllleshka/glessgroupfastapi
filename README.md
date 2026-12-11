@@ -220,7 +220,7 @@ https://gless.group/files/2gisoutputinstock.yml
 
 | Переменная | Назначение |
 |---|---|
-| `PRODUCTSFILE`, `FASTAPISMBUSER`, `FASTAPISMBPASSWORD` | Выгрузка 1С на файл-сервере и доступ по SMB |
+| `PRODUCTSFILE`, `FASTAPISMBUSER`, `FASTAPISMBPASSWORD` | Выгрузка 1С на файл-сервере и доступ по SMB; под этой же учёткой подключаются папки фото (у учётки пула IIS доступа к 215 нет) |
 | `SCHEDULEFOLDER`, `EXCELPASSWORDMAINFILE`, `UNKNOWNSHEETCELL` | График call-центра |
 | `BEELINEAPIURL`, `BEELINEAPIHEADERMETOD`, `BEELINEAPIHEADERTOKEN` | API Билайн |
 | `PRICELISTSFOLDER`, `PRICELISTSURL` | Папка прайс-листов и её адрес в интернете (для ссылок в уведомлениях) |

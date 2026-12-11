@@ -77,6 +77,7 @@ python -m pytest services/tests/test_doublegis.py -v
 
 - 215 = `MAIN1CFOLDER` (папки 1–5 и «фото товара для выгрузки на сайт»), 35 = `PHOTOFOLDER` (папки сайта). 215 главная.
 - `process_inbox`: папка-номер → первые 5 фото → `convert_image` (EXIF, RGB, 1920×1440, обрезка до 1080) → `<номер>.jpg` нижним регистром в 1–5 на обеих машинах, исходная папка удаляется. Заменяем только по номерам.
+- Перед работой папки подключаются под `FASTAPISMBUSER` (`connect_folders` → `services/smb.py: connect_windows_share`, WNetAddConnection2 из pywin32; не на Windows — ничего не делает). Ошибки доступа (OSError) → 502 и карточка, не 500.
 - Битые фото: `update_broken_state`, состояние в `databasedata/photos_state.json` (не коммитить).
 - `compare_photos` / `sync_photos`: сравнение по имени и размеру; ручка `POST /comparephotos?sync=false|true`. `photos_lock` не даёт запустить разбор и синхронизацию одновременно.
 - Старый `functions/photos.py` и `dates.py` не используются.

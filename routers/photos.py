@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from config import get_settings
 from database.engine import databasedir
 from schemas.modelresponse import ProcessPhotosResponse, ComparePhotosResponse, PhotoSlotResponse
-from services.photos import (process_inbox, compare_photos, sync_photos, write_compare_excel,
+from services.photos import (process_inbox, compare_photos, sync_photos, write_compare_excel, connect_folders,
                              load_state, save_state, PhotoFolderError, COMPARE_FILE)
 from services.notifications import (notify_photos, notify_broken_photo, notify_photos_compare,
                                     notify_photos_sync, notify_photos_error, photos_report_link)
@@ -50,8 +50,9 @@ def processphotos():
     try:
         state = load_state(STATE_FILE)
         try:
+            connect_folders(main, site)
             report, broken_state = process_inbox(main, site, state.get("broken", {}), datetime.now())
-        except PhotoFolderError as e:
+        except (PhotoFolderError, OSError) as e:
             logger.warning(f"Разбор фото не выполнен: {e}")
             # О недоступной папке пишем один раз, а не каждый час
             if not state.get("error"):
@@ -85,9 +86,10 @@ def comparephotos(sync: bool = False):
     main, site = photo_folders()
     take_lock()
     try:
+        connect_folders(main, site)
         results = sync_photos(main, site) if sync else None
         diffs = compare_photos(main, site)
-    except PhotoFolderError as e:
+    except (PhotoFolderError, OSError) as e:
         logger.warning(f"Сравнение фото не выполнено: {e}")
         notify_photos_error("Сравнение фото 215 ↔ 35 не выполнено", str(e))
         raise HTTPException(status_code=502, detail=str(e)) from e

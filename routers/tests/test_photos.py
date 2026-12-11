@@ -131,3 +131,16 @@ def test_comparephotos_error(client, folders):
 
     assert response.status_code == 502
     assert folders.sent == [("error", "Сравнение фото 215 ↔ 35 не выполнено")]
+
+
+# Ошибка доступа к сетевой папке (WinError 1326) — 502 и уведомление, а не 500
+def test_comparephotos_access_error(client, folders, monkeypatch):
+    def denied(main, site):
+        raise OSError(1326, "Неверное имя пользователя или пароль")
+
+    monkeypatch.setattr(photos, "compare_photos", denied)
+
+    response = client.post("/api/v1/comparephotos")
+
+    assert response.status_code == 502
+    assert folders.sent == [("error", "Сравнение фото 215 ↔ 35 не выполнено")]

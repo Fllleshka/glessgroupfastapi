@@ -1,6 +1,8 @@
 import logging
 import errno
+import sys
 import time
+from pathlib import PureWindowsPath
 # Библиотека для получения файла по smb
 import smbclient
 
@@ -49,3 +51,37 @@ def read_smb_file(path: str) -> bytes:
             last_error = e
     raise SmbUnavailableError(f"Файл недоступен, попыток: {READ_ATTEMPTS}") from last_error
 
+
+# Корень сетевой папки: \\192.168.20.215\фото товара\1 → \\192.168.20.215\фото товара; локальный путь → None
+def share_root(path: str) -> str | None:
+    anchor = PureWindowsPath(path).anchor.rstrip("\\")
+    return anchor if anchor.startswith("\\\\") else None
+
+
+# Подключение сетевой папки средствами Windows (как net use, без буквы диска)
+def add_windows_connection(root: str, user: str, password: str) -> None:
+    import win32netcon
+    import win32wnet
+
+    resource = win32wnet.NETRESOURCE()
+    resource.dwType = win32netcon.RESOURCETYPE_DISK
+    resource.lpRemoteName = root
+    win32wnet.WNetAddConnection2(resource, password, user, 0)
+
+
+# Подключить сетевую папку под FASTAPISMBUSER, чтобы обычные операции с файлами (pathlib, shutil)
+# шли под этой учёткой, а не под учёткой пула IIS. Не на Windows и для локальных путей — ничего не делает.
+# Уже подключена под другой учёткой (1219) — оставляем как есть
+def connect_windows_share(path: str) -> None:
+    root = share_root(path)
+    if root is None or sys.platform != "win32":
+        return
+    settings = get_settings()
+    try:
+        add_windows_connection(root, settings.smb_user, settings.smb_password.get_secret_value())
+    except Exception as e:
+        code = getattr(e, "winerror", None)
+        if code == 1219:
+            return
+        reason = getattr(e, "strerror", None) or type(e).__name__
+        raise SmbUnavailableError(f"Не удалось подключить {root}: {reason}") from e
