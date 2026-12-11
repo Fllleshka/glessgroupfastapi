@@ -243,7 +243,7 @@ class SlotDiff:
     only_main: list[str] = field(default_factory=list)    # нет на 35 — скопировать с 215
     only_site: list[str] = field(default_factory=list)    # есть только на 35 — удалить с 35
     different: list[str] = field(default_factory=list)    # одно имя, разный размер — заменить на 35
-    wrong_case: list[str] = field(default_factory=list)   # имя не в нижнем регистре (на любой машине)
+    wrong_case: list[tuple[str, str]] = field(default_factory=list)   # (машина, имя) не в нижнем регистре
 
     @property
     def total(self) -> int:
@@ -251,22 +251,32 @@ class SlotDiff:
 
 
 # Файлы папки: имя в нижнем регистре → файл
-def files_by_name(folder: Path) -> dict[str, Path]:
-    if not folder.is_dir():
+# Файлы папки: имя в нижнем регистре → (имя как есть, размер). Одним списком через os.scandir:
+# на Windows имя и размер приходят вместе со списком папки, без отдельного запроса по сети на каждый файл
+def files_by_name(folder: Path) -> dict[str, tuple[str, int]]:
+    try:
+        entries = os.scandir(folder)
+    except FileNotFoundError:
         return {}
-    return {f.name.lower(): f for f in photo_files(folder)}
+    result = {}
+    with entries:
+        for entry in entries:
+            if entry.is_file() and not is_system(Path(entry.name)):
+                result[entry.name.lower()] = (entry.name, entry.stat().st_size)
+    return result
 
 
 def compare_slot(main: Path, site: Path, slot: int) -> SlotDiff:
     main_files = files_by_name(main / str(slot))
     site_files = files_by_name(site / str(slot))
     diff = SlotDiff(slot)
-    diff.only_main = sorted(main_files[key].name for key in main_files.keys() - site_files.keys())
-    diff.only_site = sorted(site_files[key].name for key in site_files.keys() - main_files.keys())
-    diff.different = sorted(main_files[key].name for key in main_files.keys() & site_files.keys()
-                            if main_files[key].stat().st_size != site_files[key].stat().st_size)
-    names = {f.name for f in [*main_files.values(), *site_files.values()] if f.name != f.name.lower()}
-    diff.wrong_case = sorted(names)
+    diff.only_main = sorted(main_files[key][0] for key in main_files.keys() - site_files.keys())
+    diff.only_site = sorted(site_files[key][0] for key in site_files.keys() - main_files.keys())
+    diff.different = sorted(main_files[key][0] for key in main_files.keys() & site_files.keys()
+                            if main_files[key][1] != site_files[key][1])
+    # Неправильное имя считаем на каждой машине отдельно — как его переименует синхронизация
+    diff.wrong_case = sorted([("215", name) for name, _ in main_files.values() if name != name.lower()] +
+                             [("35", name) for name, _ in site_files.values() if name != name.lower()])
     return diff
 
 
@@ -296,9 +306,10 @@ class SlotSync:
 
 # Имена в нижний регистр. Через временное имя: на Windows переименование только регистра не всегда срабатывает
 def lower_names(folder: Path, machine: str, result: SlotSync) -> None:
-    for file in photo_files(folder):
-        if file.name == file.name.lower():
+    for name, _ in files_by_name(folder).values():
+        if name == name.lower():
             continue
+        file = folder / name
         target = file.with_name(file.name.lower())
         try:
             if target.exists() and not target.samefile(file):
@@ -315,7 +326,9 @@ def lower_names(folder: Path, machine: str, result: SlotSync) -> None:
 # Приведение 35 к виду 215: имена в нижний регистр на обеих машинах, недостающее и отличающееся
 # копируем с 215, лишнее удаляем с 35
 def sync_photos(main: Path, site: Path) -> list[SlotSync]:
-    compare_photos(main, site)
+    check_slots(main)
+    if not folder_exists(site):
+        raise PhotoFolderError(f"Нет доступа к папке {site}")
     results = []
     for slot in range(1, PHOTO_SLOTS + 1):
         main_folder, site_folder = main / str(slot), site / str(slot)
@@ -355,12 +368,14 @@ def write_compare_excel(diffs: list[SlotDiff], path: Path) -> None:
     sheet.append(["Папка", "Номер", "Файл", "Что не так", "Что сделать"])
     groups = [("only_main", "Нет на 35", "Скопировать с 215 на 35"),
               ("different", "Фото разные", "Заменить на 35 фото с 215"),
-              ("only_site", "Есть только на 35", "Удалить с 35"),
-              ("wrong_case", "Имя не в нижнем регистре", "Переименовать в нижний регистр")]
+              ("only_site", "Есть только на 35", "Удалить с 35")]
     for diff in diffs:
         for attr, problem, action in groups:
             for name in getattr(diff, attr):
                 sheet.append([diff.slot, Path(name).stem, name, problem, action])
+        for machine, name in diff.wrong_case:
+            sheet.append([diff.slot, Path(name).stem, name, f"Имя не в нижнем регистре на {machine}",
+                          f"Переименовать в {name.lower()}"])
     for column, width in zip("ABCDE", (8, 12, 20, 26, 32)):
         sheet.column_dimensions[column].width = width
     sheet.freeze_panes = "A2"

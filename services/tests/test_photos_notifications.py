@@ -81,7 +81,7 @@ def test_compare_photos_message():
              SlotDiff(2),
              SlotDiff(3, only_main=[f"{n}.jpg" for n in range(40200, 40212)]),
              SlotDiff(4),
-             SlotDiff(5, wrong_case=["39430.JPG"])]
+             SlotDiff(5, wrong_case=[("215", "39430.JPG")])]
 
     assert compare_photos_message(diffs, "https://gless.group/files/comparephotos.xlsx", MOMENT) == (
         "🔍 Сравнение фото 215 ↔ 35\n"
@@ -101,7 +101,7 @@ def test_compare_photos_message():
         "\n"
         "📁 Папка 5\n"
         "🔠 Имя не в нижнем регистре — переименовать (1):\n"
-        "39430.JPG → 39430.jpg\n"
+        "39430.JPG → 39430.jpg (215)\n"
         "\n"
         "✅ Папки 2, 4 совпадают\n"
         "Полный список: https://gless.group/files/comparephotos.xlsx\n"
@@ -122,7 +122,7 @@ def test_sync_photos_message():
                SlotSync(3, renamed=[("215", "500.JPG")], failed=[("600.JPG", "на 35 есть и 600.JPG, и 600.jpg")]),
                SlotSync(4),
                SlotSync(5)]
-    diffs = [SlotDiff(1), SlotDiff(2), SlotDiff(3, wrong_case=["600.JPG"]), SlotDiff(4), SlotDiff(5)]
+    diffs = [SlotDiff(1), SlotDiff(2), SlotDiff(3, wrong_case=[("35", "600.JPG")]), SlotDiff(4), SlotDiff(5)]
 
     assert sync_photos_message(results, diffs, "comparephotos.xlsx", MOMENT) == (
         "🔄 Синхронизация фото 215 → 35\n"

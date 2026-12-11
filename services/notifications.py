@@ -258,7 +258,7 @@ COMPARE_GROUPS = [("only_main", "➕ Нет на 35 — скопировать �
 
 def group_values(attr: str, names: list[str]) -> list[str]:
     if attr == "wrong_case":
-        return [f"{name} → {name.lower()}" for name in names]
+        return [f"{name} → {name.lower()} ({machine})" for machine, name in names]
     return [photo_number(name) for name in names]
 
 

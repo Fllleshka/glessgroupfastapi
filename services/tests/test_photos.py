@@ -268,7 +268,21 @@ def test_compare_slot(roots):
 
     assert diff == SlotDiff(1, only_main=["100.jpg"], only_site=["200.jpg"], different=["400.jpg"])
     assert diff.total == 3
-    assert compare_slot(main, site, 3) == SlotDiff(3, wrong_case=["500.JPG"])
+    assert compare_slot(main, site, 3) == SlotDiff(3, wrong_case=[("215", "500.JPG")])
+
+
+# Неправильное имя на обеих машинах — два расхождения, как два переименования при синхронизации
+def test_compare_slot_wrong_case_both(roots):
+    main, site = roots
+    make_jpeg(main / "5" / "700.JPG", color=GREEN)
+    make_jpeg(site / "5" / "700.JPG", color=GREEN)
+
+    diff = compare_slot(main, site, 5)
+
+    assert diff.wrong_case == [("215", "700.JPG"), ("35", "700.JPG")]
+    assert diff.total == 2
+    results = sync_photos(main, site)
+    assert results[4].renamed == [("215", "700.JPG"), ("35", "700.JPG")]
 
 
 # Папки на 35 нет — всё «только на 215»; нет папки на 215 — ошибка, а не «удалить всё с 35»
@@ -335,7 +349,7 @@ def test_write_compare_excel(roots, tmp_path):
                     (1, "100", "100.jpg", "Нет на 35", "Скопировать с 215 на 35"),
                     (1, "400", "400.jpg", "Фото разные", "Заменить на 35 фото с 215"),
                     (1, "200", "200.jpg", "Есть только на 35", "Удалить с 35"),
-                    (3, "500", "500.JPG", "Имя не в нижнем регистре", "Переименовать в нижний регистр")]
+                    (3, "500", "500.JPG", "Имя не в нижнем регистре на 215", "Переименовать в 500.jpg")]
 
 
 # ---------- Доступ к папкам ----------
