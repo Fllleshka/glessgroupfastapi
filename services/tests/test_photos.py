@@ -301,9 +301,19 @@ def test_sync_photos(roots):
     assert sum(diff.total for diff in compare_photos(main, site)) == 0
 
 
-# Оба варианта имени в одной папке (так бывает только не на Windows) — не трогаем, сообщаем
+# Различает ли файловая система регистр имён (Linux — да, Windows и macOS — нет)
+def case_sensitive(folder: Path) -> bool:
+    (folder / "case.tmp").write_bytes(b"")
+    result = not (folder / "CASE.TMP").exists()
+    (folder / "case.tmp").unlink()
+    return result
+
+
+# Оба варианта имени в одной папке (так бывает только на Linux) — не трогаем, сообщаем
 def test_sync_photos_case_conflict(roots):
     main, site = roots
+    if not case_sensitive(site):
+        pytest.skip("файловая система не различает регистр: два таких файла не создать")
     make_jpeg(site / "2" / "600.JPG", color=RED)
     make_jpeg(site / "2" / "600.jpg", color=GREEN)
     make_jpeg(main / "2" / "600.jpg", color=GREEN)
