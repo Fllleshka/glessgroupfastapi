@@ -41,3 +41,6 @@ databasedata/drom_cookie.txt
 
 # Состояние разбора фото (битые фото между запусками)
 databasedata/photos_state.json
+
+# Ключ сервисного аккаунта Google Sheets
+databasedata/keyforgooglesheets.json
