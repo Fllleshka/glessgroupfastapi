@@ -12,13 +12,21 @@ $Jobs = @(
     @{ Name = 'Прайс-лист 2ГИС';  Path = '/api/v1/createpricelist2gis';  At = '01:30' },
     @{ Name = 'Баланс Авито';     Path = '/api/v1/balanceavito';        At = '11:00' },
     @{ Name = 'Баланс Дром';      Path = '/api/v1/balancedrom';         At = '11:05' },
-    @{ Name = 'Баланс Яндекс Директ'; Path = '/api/v1/balanceyandexdirect'; At = '11:10' }
+    @{ Name = 'Баланс Яндекс Директ'; Path = '/api/v1/balanceyandexdirect'; At = '11:10' },
+    @{ Name = 'Чистка журналов';  Script = 'cleanup-logs.ps1';            At = '04:30' }
 )
 
 
 foreach ($job in $Jobs) {
-    $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
-        -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$App\deploy\call-endpoint.ps1`" -Path $($job.Path)"
+    # Задача либо вызывает ручку API (Path), либо запускает скрипт из папки deploy (Script)
+    if ($job.Script) {
+        $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$App\deploy\$($job.Script)`""
+        $what = "скрипт $($job.Script)"
+    } else {
+        $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$App\deploy\call-endpoint.ps1`" -Path $($job.Path)"
+        $what = "POST $($job.Path)"
+    }
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
     $trigger = New-ScheduledTaskTrigger -Daily -At $job.At
     $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount
     $settings = New-ScheduledTaskSettingsSet `
@@ -29,5 +37,5 @@ foreach ($job in $Jobs) {
     Register-ScheduledTask -TaskPath $TaskFolder -TaskName $job.Name `
         -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 
-    Write-Host "Задача '$($job.Name)': POST $($job.Path) ежедневно в $($job.At)"
+    Write-Host "Задача '$($job.Name)': $what ежедневно в $($job.At)"
 }
