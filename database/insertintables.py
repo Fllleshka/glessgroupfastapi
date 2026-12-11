@@ -18,7 +18,10 @@ from database.models import Users
 logger = logging.getLogger(__name__)
 # Префикс всех сотрудников в .env
 envprefix = "USER_"
-# Модель о данных о сотруднике
+# Модель о данных о сотруднике: суффикс переменной в .env → поле таблицы users.
+# В .env USER_<KEY>_FIRSTNAME — это фамилия («первое» слово ФИО), USER_<KEY>_SECONDNAME — имя.
+# В таблице наоборот: firstname — имя, secondname — фамилия. Перекрёст намеренный (проверено 11.12:
+# в базе у всех сотрудников имя и фамилия на своих местах), менять только вместе с .env.
 envfields = {
     "FIRSTNAME": "secondname",
     "SECONDNAME": "firstname",
