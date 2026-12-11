@@ -22,20 +22,20 @@
 ## Деплой
 
 `push` в `master` запускает `.github/workflows/deploy.yml`:
-1. job `test` на `ubuntu-latest`: `python -m pytest routers/tests services/tests -q`;
+1. job `test` на `ubuntu-latest`: `python -m pytest routers/tests services/tests database/tests -q`;
 2. job `deploy` на self-hosted раннере (`self-hosted, windows, glessapi`): `deploy/deploy.ps1`.
 
 Следствия:
 - В CI нет `.env` и `dates.py`. Роутеры, подключённые в `main.py`, **не должны импортировать `dates.py`**, а тесты не должны требовать настоящих настроек (подменять `get_settings`).
 - Новые переменные `.env` добавлять на сервер **до** push.
-- `database/tests` в CI сейчас не запускаются.
+- `database/tests` запускаются в CI вместе с остальными (с 11.12).
 
 ## Запуск
 
 ```bash
 pip install -r requirements-dev.txt
 python main.py                                  # локально, порт 8000
-python -m pytest routers/tests services/tests -v
+python -m pytest routers/tests services/tests database/tests -v
 python -m pytest services/tests/test_doublegis.py -v
 ```
 

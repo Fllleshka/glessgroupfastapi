@@ -206,7 +206,7 @@ python main.py                   # http://127.0.0.1:8000/documentation
 ### Тесты
 
 ```bash
-python -m pytest routers/tests services/tests -q
+python -m pytest routers/tests services/tests database/tests -q
 ```
 
 Сервисы тестируются на данных из фабрики (`services/tests/factories.py`) и базе SQLite в памяти; конвейеры `create_*` — через ручку с подменённым сервисом (`monkeypatch`); внешние API, файл-сервер и Telegram подменяются.
