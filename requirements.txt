@@ -15,30 +15,17 @@ smbprotocol==1.17.0
 # Работа с базой данных
 SQLAlchemy==2.0.43
 
-# Call-центр: чтение графика из Excel (functions/excel.py)
+# Call-центр: чтение графика из защищённого паролем Excel (services/schedule.py)
 openpyxl==3.1.5
 msoffcrypto-tool==6.0.0
 # Закреплено: для cryptography 50.x нет готовой сборки под macOS Intel,
 # pip пытается собрать её из исходников и падает
 cryptography==48.0.1
 
-# Логи в Google Sheets и уведомления в Telegram (functions/logger.py)
+# Учёт загрузки фото в Google Sheets (services/photo_stats.py)
 gspread==6.2.1
-pyTelegramBotAPI==4.28.0
+# Подключение сетевых папок и владелец файла (services/smb.py, services/photos.py)
 pywin32; sys_platform == "win32"
 
-# Прайс-листы и база (functions/exportfiles.py, routers/database.py)
-lxml==6.0.2
-tqdm==4.67.1
-
-# Фотографии (functions/photos.py, routers/photos.py)
+# Фото товаров: подготовка изображений (services/photos.py)
 pillow==11.3.0
-numpy==2.5.1
-opencv-python==5.0.0.93
-scikit-image
-
-# Дром (routers/drom.py)
-selenium==4.35.0
-
-# Клики в 1С (functions/movemouse.py)
-PyAutoGUI==0.9.54

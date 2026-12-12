@@ -20,20 +20,6 @@ from routers.balances import balances
 # Импорт роутера фото товаров
 from routers.photos import photos
 
-'''
-# Импорт роутера для проверки актуальности файлов
-from routers.uptodatefiles import uptodatefiles
-# Импорт роутера для выполнения действий в 1С
-from routers.updatefilein1c_7_3 import uptodatefilesin1c
-# Импорт роутера для сбора различной статистики
-from routers.statistics import statcollection
-# Импорт роутера для работы с Авито
-from routers.avito import avito
-# Импорт роутера для работы с Дром
-from routers.drom import drom
-# Импорт роутера для работы с Базой данных
-from routers.database import database
-'''
 
 def routers(app: FastAPI) -> None:
 
@@ -44,14 +30,6 @@ def routers(app: FastAPI) -> None:
     app.include_router(pricelists, prefix="/api/v1", tags=["Прайс листы"])
     app.include_router(balances, prefix="/api/v1", tags=["Балансы"])
     app.include_router(photos, prefix="/api/v1", tags=["Фото товаров"])
-    '''
-    app.include_router(uptodatefiles, prefix="/api/v1", tags=["UpToDatesFiles"])
-    app.include_router(uptodatefilesin1c, prefix="/api/v1", tags=["UpToDatesFilesIn1C7.3"])
-    app.include_router(database, prefix="/api/v1", tags=["DataBase"])
-    app.include_router(statcollection, prefix="/api/v1", tags=["Statistics"])
-    app.include_router(avito, prefix="/api/v1", tags=["Avito"])
-    app.include_router(drom, prefix="/api/v1", tags=["Drom"])
-    '''
 
 def mainapp() -> FastAPI:
     # Создаем папки:

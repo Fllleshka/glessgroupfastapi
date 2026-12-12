@@ -49,10 +49,10 @@ python -m pytest services/tests/test_doublegis.py -v
 | `services/` | Новая бизнес-логика (покрыта тестами) |
 | `schemas/` | Pydantic-модели ответов (`modelresponse.py`) |
 | `database/` | `engine.py` (две SQLite: `users.sqlite3`, `products.sqlite3` в `databasedata/`), `models.py`, `repository.py` |
-| `functions/` | **Старый код** из консольного приложения. Новое сюда не пишем |
+| `functions/` | `startfunctions.py` (lifespan, папки, логирование) и неиспользуемый `excel.py`. Новое сюда не пишем |
 | `deploy/` | PowerShell-скрипты деплоя и задач Планировщика |
 
-Старые роутеры (`database`, `avito`, `drom`, `uptodatefiles`, `updatefilein1c_7_3`, `statistics`) в `main.py` закомментированы. README частично описывает старую структуру.
+Старые роутеры и модули `functions/` консольной версии удалены 12.12 (история — в git). `dates.py` кодом не используется.
 
 ## Прайс-листы (`services/`)
 
@@ -81,7 +81,6 @@ python -m pytest services/tests/test_doublegis.py -v
 - Битые фото: `update_broken_state`, состояние в `databasedata/photos_state.json` (не коммитить).
 - `compare_photos` / `sync_photos`: сравнение по имени и размеру; ручка `POST /comparephotos?sync=false|true`. `photos_lock` не даёт запустить разбор и синхронизацию одновременно.
 - Учёт загрузки (`services/photo_stats.py`): владелец первого фото (`file_owner`, pywin32) → сотрудник по SID (`people_by_sid`, SID без приставки PySID:) → база (`PhotoRun`, `PhotoUpload` в products.sqlite3) → Google Sheets (`sync_sheets`, лист «Фотографии»: блок 1 A–D, блок 2 H2:H7 и I2, блок 4 с F30, колонки по фамилиям в шапках). Незаписанные в таблицу разборы дописываются следующим. Неделя — суббота 00:00 … пятница 24:00 (`week_bounds`), `POST /weeklyphotos` → `PhotoWeek` + строка с M2 + карточка.
-- Старый `functions/photos.py` и `dates.py` не используются.
 
 ## Тесты
 
