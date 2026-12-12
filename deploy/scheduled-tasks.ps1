@@ -14,8 +14,7 @@ $Jobs = @(
     @{ Name = 'Баланс Дром';      Path = '/api/v1/balancedrom';         At = '11:05' },
     @{ Name = 'Баланс Яндекс Директ'; Path = '/api/v1/balanceyandexdirect'; At = '11:10' },
     @{ Name = 'Чистка журналов';  Script = 'cleanup-logs.ps1';            At = '04:30' },
-    # Disabled: задача создаётся выключенной, пока работает старый скрипт разбора фото
-    @{ Name = 'Разбор фото товаров'; Path = '/api/v1/processphotos';    At = '00:00'; Hourly = $true; Disabled = $true },
+    @{ Name = 'Разбор фото товаров'; Path = '/api/v1/processphotos';    At = '00:00'; Hourly = $true },
     @{ Name = 'Фото за неделю';   Path = '/api/v1/weeklyphotos';        At = '02:00'; Weekly = 'Saturday' }
 )
 
