@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     photos_url: str = Field(validation_alias="PHOTOURL")
     # Папка фото 1С на 215: подпапки 1–5 и «фото товара для выгрузки на сайт»
     main1c_folder: str | None = Field(default=None, validation_alias="MAIN1CFOLDER")
+    # Ключ таблицы Google Sheets (Logs) для учёта загрузки фото; файл ключа — databasedata/keyforgooglesheets.json
+    google_sheet_key: str | None = Field(default=None, validation_alias="GOOGLESHEETKEY")
 
     # Авито API (ключи приложения, баланс аванса)
     avito_client_id: SecretStr | None = Field(default=None, validation_alias="AVITOAUTORIZATIONID")

@@ -80,6 +80,7 @@ python -m pytest services/tests/test_doublegis.py -v
 - Перед работой папки подключаются под `FASTAPISMBUSER` (`connect_folders` → `services/smb.py: connect_windows_share`, WNetAddConnection2 из pywin32; не на Windows — ничего не делает). Ошибки доступа (OSError) → 502 и карточка, не 500.
 - Битые фото: `update_broken_state`, состояние в `databasedata/photos_state.json` (не коммитить).
 - `compare_photos` / `sync_photos`: сравнение по имени и размеру; ручка `POST /comparephotos?sync=false|true`. `photos_lock` не даёт запустить разбор и синхронизацию одновременно.
+- Учёт загрузки (`services/photo_stats.py`): владелец первого фото (`file_owner`, pywin32) → сотрудник по SID (`people_by_sid`, SID без приставки PySID:) → база (`PhotoRun`, `PhotoUpload` в products.sqlite3) → Google Sheets (`sync_sheets`, лист «Фотографии»: блок 1 A–D, блок 2 H2:H7 и I2, блок 4 с F30, колонки по фамилиям в шапках). Незаписанные в таблицу разборы дописываются следующим. Неделя — суббота 00:00 … пятница 24:00 (`week_bounds`), `POST /weeklyphotos` → `PhotoWeek` + строка с M2 + карточка.
 - Старый `functions/photos.py` и `dates.py` не используются.
 
 ## Тесты

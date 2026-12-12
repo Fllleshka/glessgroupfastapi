@@ -2,6 +2,8 @@ import json
 import logging
 import os
 import shutil
+import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -50,6 +52,15 @@ class BrokenPhoto:
     reminder: bool = False
 
 
+# Разобранная позиция: номер, сколько фото и владелец файлов в Windows (кто загрузил)
+@dataclass
+class Upload:
+    number: str
+    photos: int
+    sid: str | None = None
+    account: str | None = None
+
+
 # Итог одного разбора
 @dataclass
 class ParseReport:
@@ -58,6 +69,7 @@ class ParseReport:
     trimmed: list[tuple[str, int]] = field(default_factory=list)     # (номер, сколько было фото)
     broken: list[BrokenPhoto] = field(default_factory=list)          # о чём написать сейчас
     errors: list[tuple[str, str]] = field(default_factory=list)      # (номер, ошибка записи)
+    uploads: list[Upload] = field(default_factory=list)              # кто загрузил разобранные позиции
 
     @property
     def photos(self) -> int:
@@ -85,6 +97,28 @@ def is_number(name: str) -> bool:
 def last_change(folder: Path, files: list[Path]) -> datetime:
     stamps = [folder.stat().st_mtime, *(f.stat().st_mtime for f in files)]
     return datetime.fromtimestamp(max(stamps))
+
+
+# Владелец файла в Windows: (SID, учётка DOMAIN\\login). Не на Windows или не удалось — (None, None);
+# учётку не удалось определить (например, удалена) — (SID, None)
+def file_owner(path: Path) -> tuple[str | None, str | None]:
+    if sys.platform != "win32":
+        return None, None
+    try:
+        import win32security
+
+        descriptor = win32security.GetFileSecurity(str(path), win32security.OWNER_SECURITY_INFORMATION)
+        sid = descriptor.GetSecurityDescriptorOwner()
+        sid_text = win32security.ConvertSidToStringSid(sid)
+    except Exception as e:
+        logger.warning(f"Не удалось узнать владельца {path}: {type(e).__name__}")
+        return None, None
+    try:
+        name, domain, _ = win32security.LookupAccountSid(None, sid)
+        account = f"{domain}\\{name}" if domain else name
+    except Exception:
+        account = None
+    return sid_text, account
 
 
 # Подготовка фото: поворот по EXIF, RGB, вписать в 1920×1440, обрезать высоту до 1080 по центру
@@ -162,7 +196,8 @@ def update_broken_state(state: dict, broken_now: dict[str, str], keep: set[str],
 
 # Разбор папки «фото товара для выгрузки на сайт»: каждая папка-номер → до 5 фото в папки 1–5
 # на 215 (main) и на 35 (site), исходная папка удаляется. state — состояние битых фото с прошлого разбора
-def process_inbox(main: Path, site: Path, state: dict, now: datetime) -> tuple[ParseReport, dict]:
+def process_inbox(main: Path, site: Path, state: dict, now: datetime,
+                  owner_of: Callable[[Path], tuple[str | None, str | None]] | None = None) -> tuple[ParseReport, dict]:
     inbox = main / INBOX_NAME
     if not folder_exists(inbox):
         raise PhotoFolderError(f"Нет доступа к папке {inbox}")
@@ -201,6 +236,8 @@ def process_inbox(main: Path, site: Path, state: dict, now: datetime) -> tuple[P
             broken_now[name] = bad
             report.skipped.append((name, f"битое фото {bad}"))
             continue
+        # Кто загрузил — владелец первого фото; узнаём до удаления папки
+        sid, account = (owner_of or file_owner)(chosen[0])
 
         try:
             for slot, image in enumerate(images, start=1):
@@ -212,6 +249,7 @@ def process_inbox(main: Path, site: Path, state: dict, now: datetime) -> tuple[P
             report.errors.append((name, str(e)))
             continue
         report.processed.append((name, len(images)))
+        report.uploads.append(Upload(name, len(images), sid, account))
         if len(files) > PHOTO_SLOTS:
             report.trimmed.append((name, len(files)))
 

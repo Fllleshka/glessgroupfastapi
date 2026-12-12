@@ -105,3 +105,50 @@ class BalanceHistory(BalancesBase):
     checked_at: Mapped[datetime] = mapped_column(DateTime, index = True)
     # Баланс в рублях
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+
+
+# Разбор фото: одна запись на запуск, в котором что-то разобрано
+class PhotoRun(ProductsBase):
+    __tablename__ = "photo_runs"
+    # id
+    id: Mapped[int] = mapped_column(primary_key = True)
+    # Когда разобрано (время сервера)
+    processed_at: Mapped[datetime] = mapped_column(DateTime, index = True)
+    # Сколько папок (позиций) разобрано
+    folders: Mapped[int] = mapped_column(Integer)
+    # Сколько фото разобрано
+    photos: Mapped[int] = mapped_column(Integer)
+    # Записано ли в Google Sheets (если нет — допишется при следующем разборе)
+    sheets_written: Mapped[bool] = mapped_column(Boolean, default=False, index = True)
+
+# Разбор фото: одна запись на позицию (кто загрузил и сколько фото)
+class PhotoUpload(ProductsBase):
+    __tablename__ = "photo_uploads"
+    # id
+    id: Mapped[int] = mapped_column(primary_key = True)
+    # Запуск разбора
+    run_id: Mapped[int] = mapped_column(Integer, index = True)
+    # Когда разобрано (время сервера)
+    processed_at: Mapped[datetime] = mapped_column(DateTime, index = True)
+    # Номер позиции в 1С (имя папки)
+    number: Mapped[str] = mapped_column(String(20))
+    # Сколько фото разобрано (не больше 5)
+    photos: Mapped[int] = mapped_column(Integer)
+    # Владелец файлов в Windows: SID и учётка (DOMAIN\login), если определились
+    owner_sid: Mapped[str | None] = mapped_column(String(200))
+    owner_account: Mapped[str | None] = mapped_column(String(200))
+    # Сотрудник, найденный по SID (ключ и короткое ФИО на момент разбора); нет — «Неопределено»
+    user_key: Mapped[str | None] = mapped_column(String(50))
+    user_name: Mapped[str | None] = mapped_column(String(100))
+
+# Недельная сводка загрузки фото: одна запись на сотрудника за неделю (суббота–пятница)
+class PhotoWeek(ProductsBase):
+    __tablename__ = "photo_weeks"
+    # id
+    id: Mapped[int] = mapped_column(primary_key = True)
+    # Начало недели (суббота)
+    week_start: Mapped[date] = mapped_column(Date, index = True)
+    # Сотрудник (короткое ФИО) или «Неопределено»
+    person: Mapped[str] = mapped_column(String(100))
+    # Сколько фото
+    photos: Mapped[int] = mapped_column(Integer)

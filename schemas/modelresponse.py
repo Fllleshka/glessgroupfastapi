@@ -51,6 +51,7 @@ class ProcessPhotosResponse(BaseModel):
     photos: int
     skipped: int
     errors: int
+    sheets_written: bool = True
 
 class PhotoSlotResponse(BaseModel):
     slot: int
@@ -63,3 +64,10 @@ class ComparePhotosResponse(BaseModel):
     synced: bool
     differences: int
     folders: list[PhotoSlotResponse]
+
+class WeeklyPhotosResponse(BaseModel):
+    week_start: date
+    week_end: date
+    total: int
+    people: dict[str, int]
+    sheets_written: bool

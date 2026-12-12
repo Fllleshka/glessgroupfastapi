@@ -4,6 +4,8 @@ from services import notifications
 from services.notifications import (photos_message, broken_photo_message, compare_photos_message,
                                     sync_photos_message, sample, plural, POSITIONS, notify_photos)
 from services.photos import ParseReport, BrokenPhoto, SlotDiff, SlotSync
+from services.notifications import weekly_photos_message
+from services.photo_stats import WeekSummary, UnknownOwner
 
 MOMENT = datetime(2026, 12, 11, 14, 0)
 
@@ -154,3 +156,64 @@ def test_sync_photos_message_nothing():
                                                                  "\n"
                                                                  "✅ 215 и 35 совпадают\n"
                                                                  "11.12.2026 14:00")
+
+
+# ---------- Учёт по сотрудникам ----------
+
+def test_photos_message_with_people():
+    report = ParseReport(processed=[("39430", 5), ("40112", 3), ("40115", 5)],
+                         skipped=[("Новая папка", "имя не номер")], trimmed=[("39430", 7)])
+    owners = {"39430": "Киреев", "40112": "Пушкарь", "40115": "Неопределено"}
+    people = [("Киреев В.В.", 5), ("Пушкарь А.А.", 3), ("Неопределено", 5)]
+
+    assert photos_message(report, MOMENT, owners, people) == (
+        "📷 Фото товаров\n"
+        "✅ Обработано: 3 позиции (13 фото)\n"
+        "39430 (Киреев), 40112 (Пушкарь), 40115 (Неопределено)\n"
+        "👤 Киреев В.В. — 5 · Пушкарь А.А. — 3 · Неопределено — 5\n"
+        "⏸ Отложено до следующего разбора: 1\n"
+        "• Новая папка — имя не номер\n"
+        "✂️ Взяты первые 5 фото: 39430 (было 7)\n"
+        "11.12.2026 14:00")
+
+
+def test_photos_message_sheets_error():
+    report = ParseReport(processed=[("39430", 5)])
+    assert photos_message(report, MOMENT, {"39430": "Киреев"}, [("Киреев В.В.", 5)], "ConnectionError") == (
+        "📷 Фото товаров\n"
+        "✅ Обработано: 1 позиция (5 фото)\n"
+        "39430 (Киреев)\n"
+        "👤 Киреев В.В. — 5\n"
+        "⚠️ Google Sheets не обновлён (ConnectionError), допишу при следующем разборе\n"
+        "11.12.2026 14:00")
+
+
+def test_weekly_photos_message():
+    summary = WeekSummary(datetime(2026, 12, 5), datetime(2026, 12, 12),
+                          people=[("Киреев В.В.", 35), ("Пушкарь А.А.", 12), ("Чикирев А.А.", 4)],
+                          unknown_photos=6, total=57,
+                          unknown_owners=[UnknownOwner("GLESS\\ivanov2", 5, ["40112", "40115"]),
+                                          UnknownOwner("S-1-5-21-1107", 1, ["39500"])])
+
+    assert weekly_photos_message(summary, "05.12–11.12.2026", datetime(2026, 12, 12, 2, 0)) == (
+        "📊 Фото за неделю 05.12–11.12.2026\n"
+        "Киреев В.В. — 35\n"
+        "Пушкарь А.А. — 12\n"
+        "Чикирев А.А. — 4\n"
+        "Неопределено — 6\n"
+        "Всего: 57 фото\n"
+        "\n"
+        "❔ Не найден сотрудник:\n"
+        "• GLESS\\ivanov2 — 5 фото (40112, 40115)\n"
+        "• S-1-5-21-1107 — 1 фото (39500)\n"
+        "Добавь SID этих учёток сотрудникам в .env (USER_<КЛЮЧ>_SID)\n"
+        "12.12.2026 02:00")
+
+
+def test_weekly_photos_message_empty():
+    summary = WeekSummary(datetime(2026, 12, 5), datetime(2026, 12, 12))
+    assert weekly_photos_message(summary, "05.12–11.12.2026", datetime(2026, 12, 12, 2, 0), "SheetsError") == (
+        "📊 Фото за неделю 05.12–11.12.2026\n"
+        "Фото за неделю не загружались\n"
+        "⚠️ Google Sheets не обновлён (SheetsError)\n"
+        "12.12.2026 02:00")

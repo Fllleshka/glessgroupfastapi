@@ -14,7 +14,9 @@ $Jobs = @(
     @{ Name = 'Баланс Дром';      Path = '/api/v1/balancedrom';         At = '11:05' },
     @{ Name = 'Баланс Яндекс Директ'; Path = '/api/v1/balanceyandexdirect'; At = '11:10' },
     @{ Name = 'Чистка журналов';  Script = 'cleanup-logs.ps1';            At = '04:30' },
-    @{ Name = 'Разбор фото товаров'; Path = '/api/v1/processphotos';    At = '00:00'; Hourly = $true }
+    # Disabled: задача создаётся выключенной, пока работает старый скрипт разбора фото
+    @{ Name = 'Разбор фото товаров'; Path = '/api/v1/processphotos';    At = '00:00'; Hourly = $true; Disabled = $true },
+    @{ Name = 'Фото за неделю';   Path = '/api/v1/weeklyphotos';        At = '02:00'; Weekly = 'Saturday' }
 )
 
 
@@ -28,10 +30,13 @@ foreach ($job in $Jobs) {
         $what = "POST $($job.Path)"
     }
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arguments
-    # Hourly — каждый час, начиная с At; иначе раз в день в At
+    # Hourly — каждый час, начиная с At; Weekly — раз в неделю в указанный день в At; иначе раз в день в At
     if ($job.Hourly) {
         $trigger = New-ScheduledTaskTrigger -Once -At $job.At -RepetitionInterval (New-TimeSpan -Hours 1)
         $when = "каждый час с $($job.At)"
+    } elseif ($job.Weekly) {
+        $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $job.Weekly -At $job.At
+        $when = "еженедельно ($($job.Weekly)) в $($job.At)"
     } else {
         $trigger = New-ScheduledTaskTrigger -Daily -At $job.At
         $when = "ежедневно в $($job.At)"
@@ -44,6 +49,11 @@ foreach ($job in $Jobs) {
 
     Register-ScheduledTask -TaskPath $TaskFolder -TaskName $job.Name `
         -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+
+    if ($job.Disabled) {
+        Disable-ScheduledTask -TaskPath $TaskFolder -TaskName $job.Name | Out-Null
+        $when += ' (выключена)'
+    }
 
     Write-Host "Задача '$($job.Name)': $what $when"
 }

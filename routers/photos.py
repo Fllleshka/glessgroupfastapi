@@ -1,17 +1,24 @@
 import logging
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from config import get_settings
-from database.engine import databasedir
-from schemas.modelresponse import ProcessPhotosResponse, ComparePhotosResponse, PhotoSlotResponse
+from database.engine import databasedir, get_products_session, get_users_session
+from database.models import Users
+from schemas.modelresponse import (ProcessPhotosResponse, ComparePhotosResponse, PhotoSlotResponse,
+                                   WeeklyPhotosResponse)
+from services.photo_stats import (people_by_sid, save_run, run_uploads, run_card_data, sync_sheets,
+                                  week_bounds, week_label, week_summary, save_week, write_week, UNKNOWN)
 from services.photos import (process_inbox, compare_photos, sync_photos, write_compare_excel, connect_folders,
                              load_state, save_state, PhotoFolderError, COMPARE_FILE)
 from services.notifications import (notify_photos, notify_broken_photo, notify_photos_compare,
-                                    notify_photos_sync, notify_photos_error, photos_report_link)
+                                    notify_photos_sync, notify_photos_error, photos_report_link,
+                                    notify_weekly_photos)
 
 # Объявление роутера фото товаров
 photos = APIRouter()
@@ -42,16 +49,19 @@ def take_lock() -> None:
              response_model=ProcessPhotosResponse,
              description="Каждая папка-номер: до 5 фото (по имени файла) → 1920×1080, <номер>.jpg в папки 1–5 "
                          "на 215 и на 35, исходная папка удаляется. Откладываются: имя не номер, пустые, "
-                         "изменённые меньше 10 минут назад, с битым фото. Карточка в Telegram — только если "
-                         "что-то разобрано. Запускается каждый час")
-def processphotos():
+                         "изменённые меньше 10 минут назад, с битым фото. Кто загрузил (владелец файлов → "
+                         "сотрудник по SID) пишется в базу и в Google Sheets (лист «Фотографии»). Карточка в "
+                         "Telegram — только если что-то разобрано. Запускается каждый час")
+def processphotos(session: Session = Depends(get_products_session),
+                  users_session: Session = Depends(get_users_session)):
     main, site = photo_folders()
     take_lock()
     try:
         state = load_state(STATE_FILE)
+        now = datetime.now()
         try:
             connect_folders(main, site)
-            report, broken_state = process_inbox(main, site, state.get("broken", {}), datetime.now())
+            report, broken_state = process_inbox(main, site, state.get("broken", {}), now)
         except (PhotoFolderError, OSError) as e:
             logger.warning(f"Разбор фото не выполнен: {e}")
             # О недоступной папке пишем один раз, а не каждый час
@@ -60,18 +70,56 @@ def processphotos():
                 save_state(STATE_FILE, {**state, "error": True})
             raise HTTPException(status_code=502, detail=str(e)) from e
         save_state(STATE_FILE, {"broken": broken_state, "error": False})
+        # Учёт: сначала база, потом таблица (там же дописываются прошлые незаписанные разборы)
+        owners, people = {}, []
+        if report.uploads:
+            run = save_run(session, report.uploads, people_by_sid(users_session.scalars(select(Users))), now)
+            owners, people = run_card_data(run_uploads(session, run))
+        sheets_error = sync_sheets(session)
     finally:
         photos_lock.release()
 
     logger.info(f"Разбор фото: обработано {len(report.processed)} ({report.photos} фото), "
                 f"отложено {len(report.skipped)}, ошибок записи {len(report.errors)}")
-    notify_photos(report)
+    notify_photos(report, owners, people, sheets_error)
     for alert in report.broken:
         notify_broken_photo(alert)
     return ProcessPhotosResponse(processed=len(report.processed),
                                  photos=report.photos,
                                  skipped=len(report.skipped),
-                                 errors=len(report.errors))
+                                 errors=len(report.errors),
+                                 sheets_written=sheets_error is None)
+
+
+@photos.post("/weeklyphotos",
+             summary="Недельная сводка загрузки фото",
+             response_model=WeeklyPhotosResponse,
+             description="Последняя закончившаяся неделя (суббота 00:00 — пятница 24:00): кто сколько фото "
+                         "загрузил. Сохраняет в базу, пишет строку в Google Sheets (лист «Фотографии», блок "
+                         "с M1) и присылает карточку с ненайденными учётками. Повторный запуск за ту же "
+                         "неделю перезаписывает её. Запускается по субботам в 02:00")
+def weeklyphotos(session: Session = Depends(get_products_session)):
+    take_lock()
+    try:
+        sync_sheets(session)
+        start, end = week_bounds(datetime.now())
+        summary = week_summary(session, start, end)
+        save_week(session, summary)
+        sheets_error = write_week(summary)
+    finally:
+        photos_lock.release()
+
+    label = week_label(start, end)
+    logger.info(f"Фото за неделю {label}: всего {summary.total}, неопределено {summary.unknown_photos}")
+    notify_weekly_photos(summary, label, sheets_error)
+    people = dict(summary.people)
+    if summary.unknown_photos:
+        people[UNKNOWN] = summary.unknown_photos
+    return WeeklyPhotosResponse(week_start=start.date(),
+                                week_end=(end - timedelta(days=1)).date(),
+                                total=summary.total,
+                                people=people,
+                                sheets_written=sheets_error is None)
 
 
 @photos.post("/comparephotos",

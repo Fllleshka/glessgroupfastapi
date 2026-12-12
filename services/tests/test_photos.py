@@ -382,3 +382,27 @@ def test_connect_folders(monkeypatch):
     monkeypatch.setattr(photos, "connect_windows_share", calls.append)
     photos.connect_folders(Path("\\\\215\\фото"), Path("\\\\35\\site"))
     assert calls == [str(Path("\\\\215\\фото")), str(Path("\\\\35\\site"))]
+
+
+# ---------- Кто загрузил ----------
+
+# Владелец — по первому разобранному фото; узнаём до удаления папки
+def test_process_inbox_owner(roots):
+    main, site = roots
+    make_inbox_folder(main, "39430", {"b.jpg": RED, "a.jpg": GREEN})
+    asked = []
+
+    def owner_of(path):
+        asked.append((path.name, path.exists()))
+        return "S-1-5-21-1-1107", "GLESS\\kireev"
+
+    report, _ = process_inbox(main, site, {}, NOW, owner_of=owner_of)
+
+    assert asked == [("a.jpg", True)]
+    assert report.uploads == [photos.Upload("39430", 2, "S-1-5-21-1-1107", "GLESS\\kireev")]
+
+
+# Не на Windows владельца не узнать
+def test_file_owner_not_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(photos.sys, "platform", "linux")
+    assert photos.file_owner(make_jpeg(tmp_path / "a.jpg")) == (None, None)

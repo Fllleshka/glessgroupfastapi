@@ -212,15 +212,22 @@ def photo_number(name: str) -> str:
     return name[:-4] if name.lower().endswith(".jpg") else name
 
 
-# Итог разбора фото. None — ничего не разобрано и ошибок записи нет: сообщение не нужно
-def photos_message(report, moment: datetime) -> str | None:
+# Итог разбора фото. None — ничего не разобрано и ошибок записи нет: сообщение не нужно.
+# owners — номер → фамилия загрузившего (или «Неопределено»), people — итог по сотрудникам,
+# sheets_error — почему не записалось в Google Sheets
+def photos_message(report, moment: datetime, owners: dict[str, str] | None = None,
+                   people: list[tuple[str, int]] | None = None, sheets_error: str | None = None) -> str | None:
     if not report.processed and not report.errors:
         return None
     lines = ["📷 Фото товаров"]
     if report.processed:
         count = len(report.processed)
+        owners = owners or {}
         lines.append(f"✅ Обработано: {count} {plural(count, POSITIONS)} ({report.photos} фото)")
-        lines.append(sample([number for number, _ in report.processed]))
+        lines.append(sample([f"{number} ({owners[number]})" if number in owners else number
+                             for number, _ in report.processed]))
+        if people:
+            lines.append("👤 " + " · ".join(f"{name} — {photos}" for name, photos in people))
     if report.skipped:
         lines.append(f"⏸ Отложено до следующего разбора: {len(report.skipped)}")
         lines += bullets([f"{name} — {reason}" for name, reason in report.skipped])
@@ -230,6 +237,30 @@ def photos_message(report, moment: datetime) -> str | None:
     if report.errors:
         lines.append(f"❌ Не удалось записать: {len(report.errors)}")
         lines += bullets([f"{number} — {reason}" for number, reason in report.errors])
+    if sheets_error:
+        lines.append(f"⚠️ Google Sheets не обновлён ({sheets_error}), допишу при следующем разборе")
+    lines.append(format_time(moment))
+    return "\n".join(lines)
+
+
+# Недельная сводка загрузки фото: по сотрудникам, «Неопределено», всего; ненайденные учётки.
+# summary — services.photo_stats.WeekSummary, label — «05.12–11.12.2026»
+def weekly_photos_message(summary, label: str, moment: datetime, sheets_error: str | None = None) -> str:
+    lines = [f"📊 Фото за неделю {label}"]
+    if not summary.total:
+        lines.append("Фото за неделю не загружались")
+    else:
+        lines += [f"{name} — {photos}" for name, photos in summary.people]
+        if summary.unknown_photos:
+            lines.append(f"Неопределено — {summary.unknown_photos}")
+        lines.append(f"Всего: {format_count(summary.total)} фото")
+    if summary.unknown_owners:
+        lines += ["", "❔ Не найден сотрудник:"]
+        lines += bullets([f"{owner.owner} — {owner.photos} фото ({sample(owner.numbers)})"
+                          for owner in summary.unknown_owners])
+        lines.append("Добавь SID этих учёток сотрудникам в .env (USER_<КЛЮЧ>_SID)")
+    if sheets_error:
+        lines.append(f"⚠️ Google Sheets не обновлён ({sheets_error})")
     lines.append(format_time(moment))
     return "\n".join(lines)
 
@@ -330,9 +361,14 @@ def photos_report_link(file_name: str) -> str:
     return f"{base_url.rstrip('/')}/{file_name}" if base_url else file_name
 
 
-def notify_photos(report) -> None:
+def notify_photos(report, owners: dict[str, str] | None = None, people: list[tuple[str, int]] | None = None,
+                  sheets_error: str | None = None) -> None:
     if report.processed or report.errors:
-        notify(lambda: photos_message(report, datetime.now()))
+        notify(lambda: photos_message(report, datetime.now(), owners, people, sheets_error))
+
+
+def notify_weekly_photos(summary, label: str, sheets_error: str | None = None) -> None:
+    notify(lambda: weekly_photos_message(summary, label, datetime.now(), sheets_error))
 
 
 def notify_broken_photo(alert) -> None:
