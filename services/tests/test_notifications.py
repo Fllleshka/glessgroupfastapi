@@ -9,6 +9,8 @@ from services.notifications import balance_message, days_word, notify_balance
 from services.balances import BalanceForecast
 from decimal import Decimal
 from services.notifications import notify_pricelist, notify_products, notify_products_error
+from services.notifications import freshness_message
+from services.freshness import FileCheck
 
 MOMENT = datetime(2026, 12, 9, 17, 43)
 
@@ -174,3 +176,31 @@ def test_notify_balance(monkeypatch):
     notify_balance("avito", BalanceForecast(Decimal("100"), None, None, None, "unknown"), [111, 222])
 
     assert sent == [None, 111, 222]
+
+
+# ---------- Ночная проверка файлов ----------
+
+def test_freshness_message():
+    moment = datetime(2026, 12, 12, 2, 0)
+    stale = [FileCheck("Выгрузка 1С (tovar_out_new.xml)", modified=datetime(2026, 12, 10, 22, 15)),
+             FileCheck("dromoutputinstock.xml", modified=datetime(2026, 12, 11, 1, 0)),
+             FileCheck("vkontakte.xml", missing=True)]
+
+    assert freshness_message(stale, 7, moment) == ("⚠️ Ночная проверка: файлы не обновились\n"
+                                                   "• Выгрузка 1С (tovar_out_new.xml) — изменён 10.12.2026 22:15 (27 ч назад)\n"
+                                                   "• dromoutputinstock.xml — изменён 11.12.2026 01:00 (25 ч назад)\n"
+                                                   "• vkontakte.xml — файла нет\n"
+                                                   "Не обновилось: 3 из 7\n"
+                                                   "12.12.2026 02:00")
+
+
+def test_freshness_message_unavailable():
+    moment = datetime(2026, 12, 12, 2, 0)
+    stale = [FileCheck("Выгрузка 1С (tovar_out_new.xml)", error="Сетевой диск недоступен"),
+             FileCheck("vkontakte.xml", error="Отказано в доступе")]
+
+    assert freshness_message(stale, 7, moment) == ("⚠️ Ночная проверка: файлы не обновились\n"
+                                                   "• Выгрузка 1С (tovar_out_new.xml) — недоступна: Сетевой диск недоступен\n"
+                                                   "• vkontakte.xml — недоступен: Отказано в доступе\n"
+                                                   "Не обновилось: 2 из 7\n"
+                                                   "12.12.2026 02:00")

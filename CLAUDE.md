@@ -82,6 +82,10 @@ python -m pytest services/tests/test_doublegis.py -v
 - `compare_photos` / `sync_photos`: сравнение по имени и размеру; ручка `POST /comparephotos?sync=false|true`. `photos_lock` не даёт запустить разбор и синхронизацию одновременно.
 - Учёт загрузки (`services/photo_stats.py`): владелец первого фото (`file_owner`, pywin32) → сотрудник по SID (`people_by_sid`, SID без приставки PySID:) → база (`PhotoRun`, `PhotoUpload` в products.sqlite3) → Google Sheets (`sync_sheets`, лист «Фотографии»: блок 1 A–D, блок 2 H2:H7 и I2, блок 4 с F30, колонки по фамилиям в шапках). Незаписанные в таблицу разборы дописываются следующим. Неделя — суббота 00:00 … пятница 24:00 (`week_bounds`), `POST /weeklyphotos` → `PhotoWeek` + строка с M2 + карточка.
 
+## Ночная проверка (`services/freshness.py`)
+
+- `POST /api/v1/checkpricelists` (в `routers/pricelists.py`, 02:00): `check_files` — выгрузка 1С через `smb_file_mtime`, шесть прайсов в `PRICELISTSFOLDER`; старше 24 ч, нет файла или нет доступа → `notify_freshness`. Ничего не запускает.
+
 ## Тесты
 
 - `services/tests`: `conftest.py` (фикстура `products_session` — SQLite в памяти), `factories.py` (`make_product`).

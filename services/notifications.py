@@ -385,3 +385,29 @@ def notify_photos_sync(results: list, diffs_after: list, report_link: str | None
 
 def notify_photos_error(header: str, reason: str) -> None:
     notify(lambda: "\n".join([f"❌ {header}", f"Причина: {reason}", format_time(datetime.now())]))
+
+
+# ---------- Ночная проверка файлов ----------
+
+# Строка необновлённого файла: когда изменён и сколько часов назад, «файла нет» или почему недоступен
+def stale_file_line(check, moment: datetime) -> str:
+    if check.missing:
+        return f"• {check.title} — файла нет"
+    if check.error:
+        word = "недоступна" if check.title.startswith("Выгрузка") else "недоступен"
+        return f"• {check.title} — {word}: {check.error}"
+    hours = int((moment - check.modified).total_seconds() // 3600)
+    return f"• {check.title} — изменён {format_time(check.modified)} ({hours} ч назад)"
+
+
+# Карточка ночной проверки: только необновлённые файлы
+def freshness_message(stale: list, total: int, moment: datetime) -> str:
+    lines = ["⚠️ Ночная проверка: файлы не обновились"]
+    lines += [stale_file_line(check, moment) for check in stale]
+    lines.append(f"Не обновилось: {len(stale)} из {total}")
+    lines.append(format_time(moment))
+    return "\n".join(lines)
+
+
+def notify_freshness(stale: list, total: int, moment: datetime) -> None:
+    notify(lambda: freshness_message(stale, total, moment))

@@ -9,8 +9,10 @@ from services.doublegis import create_2gis_pricelist, DOUBLEGIS_FILE
 from services.drom import create_drom_pricelists, DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE
 from services.vk import create_vk_pricelist, VK_FILE
 from services.avito import create_avito_pricelist, AVITO_FILE, AVITO_TOFIX_FILE
-from services.notifications import notify_pricelist, notify_pricelist_error, format_count
-from schemas.modelresponse import DromPricelistsResponse, PricelistsResponse, AvitoPricelistsResponse
+from services.notifications import notify_pricelist, notify_pricelist_error, format_count, notify_freshness
+from services.freshness import check_files, stale_files
+from schemas.modelresponse import (DromPricelistsResponse, PricelistsResponse, AvitoPricelistsResponse,
+                                   CheckPricelistsResponse, FileCheckResponse)
 
 
 # Объявления роутер для работы с прайс-листами
@@ -92,3 +94,30 @@ def createpricelistavito(session: Session = Depends(get_products_session)):
         logger.exception("Не удалось сформировать прайс-лист Авито")
         notify_pricelist_error("Прайс-лист Авито НЕ сформирован", [AVITO_FILE], str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@pricelists.post("/checkpricelists",
+                 summary="Ночная проверка: обновились ли выгрузка 1С и прайс-листы",
+                 response_model=CheckPricelistsResponse,
+                 description="Ничего не запускает: смотрит время изменения выгрузки 1С (PRODUCTSFILE, по SMB) "
+                             "и шести файлов в папке прайс-листов. Изменён больше суток назад, нет файла или "
+                             "нет доступа — файл не обновился, приходит карточка в Telegram. Всё обновилось — "
+                             "только строка в журнале. Запускается в 02:00")
+def checkpricelists():
+    now = datetime.datetime.now()
+    checks = check_files()
+    stale = stale_files(checks, now)
+    if stale:
+        for check in stale:
+            reason = ("файла нет" if check.missing else check.error or
+                      f"изменён {check.modified:%d.%m.%Y %H:%M}")
+            logger.warning(f"Ночная проверка: {check.title} не обновился — {reason}")
+        notify_freshness(stale, len(checks), now)
+    logger.info(f"Ночная проверка файлов: проверено {len(checks)}, не обновилось {len(stale)}")
+    return CheckPricelistsResponse(checked=len(checks),
+                                   stale=len(stale),
+                                   files=[FileCheckResponse(file=check.title,
+                                                            modified=check.modified,
+                                                            fresh=check.is_fresh(now),
+                                                            error="файла нет" if check.missing else check.error)
+                                          for check in checks])

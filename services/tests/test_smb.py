@@ -5,6 +5,7 @@
 time.sleep тоже подменяется, чтобы тесты не ждали паузы между попытками.
 """
 import io
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -171,3 +172,32 @@ def test_connect_windows_share_error(windows):
     assert str(error.value) == ("Не удалось подключить \\\\192.168.20.215\\фото товара: "
                                 "Неверное имя пользователя или пароль.")
     assert "secret" not in str(error.value)
+
+
+# ---------- Время изменения файла по SMB ----------
+
+def test_smb_file_mtime(monkeypatch):
+    calls = []
+
+    def fake_stat(path, **kwargs):
+        calls.append((path, kwargs))
+        return SimpleNamespace(st_mtime=1797040800.0)
+
+    monkeypatch.setattr(smb.smbclient, "stat", fake_stat, raising=False)
+
+    assert smb.smb_file_mtime(PATH) == datetime.fromtimestamp(1797040800.0)
+    path, kwargs = calls[0]
+    assert path == PATH
+    assert kwargs["username"] == "DOMAIN\\user"
+    assert kwargs["password"] == "secret"
+
+
+@pytest.mark.parametrize("status, error", [(NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, smb.SmbFileNotFoundError),
+                                           (NtStatus.STATUS_LOGON_FAILURE, smb.SmbUnavailableError)])
+def test_smb_file_mtime_errors(monkeypatch, status, error):
+    def fake_stat(path, **kwargs):
+        raise SMBOSError(status, path)
+
+    monkeypatch.setattr(smb.smbclient, "stat", fake_stat, raising=False)
+    with pytest.raises(error):
+        smb.smb_file_mtime(PATH)

@@ -2,6 +2,7 @@ import logging
 import errno
 import sys
 import time
+from datetime import datetime
 from pathlib import PureWindowsPath
 # Библиотека для получения файла по smb
 import smbclient
@@ -50,6 +51,23 @@ def read_smb_file(path: str) -> bytes:
                 time.sleep(READ_DELAY)
             last_error = e
     raise SmbUnavailableError(f"Файл недоступен, попыток: {READ_ATTEMPTS}") from last_error
+
+
+# Время изменения файла на файл-сервере (по SMB, под FASTAPISMBUSER)
+def smb_file_mtime(path: str) -> datetime:
+    settings = get_settings()
+    try:
+        result = smbclient.stat(path,
+                                username = settings.smb_user,
+                                password = settings.smb_password.get_secret_value(),
+                                connection_timeout = SMB_TIMEOUT)
+    except SMBOSError as e:
+        if e.errno == errno.ENOENT:
+            raise SmbFileNotFoundError(f"Файл {path} не найден.") from e
+        raise SmbUnavailableError("Сетевой диск недоступен или неверные логин и пароль") from e
+    except ValueError as e:
+        raise SmbUnavailableError("Сетевой диск недоступен") from e
+    return datetime.fromtimestamp(result.st_mtime)
 
 
 # Корень сетевой папки: \\192.168.20.215\фото товара\1 → \\192.168.20.215\фото товара; локальный путь → None

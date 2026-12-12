@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from datetime import date
+from datetime import date, datetime
 
 class CallCenterResponse(BaseModel):
     result: bool
@@ -71,3 +71,14 @@ class WeeklyPhotosResponse(BaseModel):
     total: int
     people: dict[str, int]
     sheets_written: bool
+
+class FileCheckResponse(BaseModel):
+    file: str
+    modified: datetime | None
+    fresh: bool
+    error: str | None
+
+class CheckPricelistsResponse(BaseModel):
+    checked: int
+    stale: int
+    files: list[FileCheckResponse]

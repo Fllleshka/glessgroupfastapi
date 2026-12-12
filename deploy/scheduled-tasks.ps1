@@ -10,6 +10,7 @@ $Jobs = @(
     @{ Name = 'Прайс-лист Авито'; Path = '/api/v1/createpricelistavito'; At = '01:10' },
     @{ Name = 'Прайс-лист ВК';    Path = '/api/v1/createpricelistvk';    At = '01:20' },
     @{ Name = 'Прайс-лист 2ГИС';  Path = '/api/v1/createpricelist2gis';  At = '01:30' },
+    @{ Name = 'Ночная проверка файлов'; Path = '/api/v1/checkpricelists'; At = '02:00' },
     @{ Name = 'Баланс Авито';     Path = '/api/v1/balanceavito';        At = '11:00' },
     @{ Name = 'Баланс Дром';      Path = '/api/v1/balancedrom';         At = '11:05' },
     @{ Name = 'Баланс Яндекс Директ'; Path = '/api/v1/balanceyandexdirect'; At = '11:10' },

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 import pytest
 
 from routers import pricelists
+from services.freshness import FileCheck
 
 # Уведомления в Telegram в тестах ручек не отправляем, а собираем в список
 @pytest.fixture(autouse=True)
@@ -115,3 +116,32 @@ def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
     assert telegram_messages == [("Прайс-лист Авито НЕ сформирован", ["avitooutputinstock.xml"], "нет доступа")]
+
+
+# Ночная проверка: карточка только если что-то не обновилось
+def test_check_pricelists(client, monkeypatch):
+    now = datetime.now()
+    checks = [FileCheck("Выгрузка 1С (tovar_out_new.xml)", modified=now),
+              FileCheck("vkontakte.xml", missing=True)]
+    sent = []
+    monkeypatch.setattr(pricelists, "check_files", lambda: checks)
+    monkeypatch.setattr(pricelists, "notify_freshness", lambda stale, total, moment: sent.append((stale, total)))
+
+    response = client.post("/api/v1/checkpricelists")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["checked"], body["stale"]) == (2, 1)
+    assert body["files"][1] == {"file": "vkontakte.xml", "modified": None, "fresh": False, "error": "файла нет"}
+    assert sent == [([checks[1]], 2)]
+
+
+def test_check_pricelists_all_fresh(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(pricelists, "check_files", lambda: [FileCheck("vkontakte.xml", modified=datetime.now())])
+    monkeypatch.setattr(pricelists, "notify_freshness", lambda stale, total, moment: sent.append(stale))
+
+    response = client.post("/api/v1/checkpricelists")
+
+    assert response.json()["stale"] == 0
+    assert sent == []
