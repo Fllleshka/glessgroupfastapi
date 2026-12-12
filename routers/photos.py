@@ -81,6 +81,11 @@ def processphotos(session: Session = Depends(get_products_session),
 
     logger.info(f"Разбор фото: обработано {len(report.processed)} ({report.photos} фото), "
                 f"отложено {len(report.skipped)}, ошибок записи {len(report.errors)}")
+    if report.skipped:
+        logger.info("Фото отложены до следующего разбора: " +
+                    "; ".join(f"{name} — {reason}" for name, reason in report.skipped))
+    for number, reason in report.errors:
+        logger.warning(f"Фото {number}: не удалось записать: {reason}")
     notify_photos(report, owners, people, sheets_error)
     for alert in report.broken:
         notify_broken_photo(alert)
