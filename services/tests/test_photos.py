@@ -406,3 +406,32 @@ def test_process_inbox_owner(roots):
 def test_file_owner_not_windows(tmp_path, monkeypatch):
     monkeypatch.setattr(photos.sys, "platform", "linux")
     assert photos.file_owner(make_jpeg(tmp_path / "a.jpg")) == (None, None)
+
+
+@pytest.mark.parametrize("path, server", [("\\\\192.168.20.215\\фото товара\\1\\a.jpg", "192.168.20.215"),
+                                          ("E:\\photos\\a.jpg", None)])
+def test_file_server(path, server):
+    assert photos.file_server(path) == server
+
+
+# Папки 1–5 перечисляются один раз за разбор, а не на каждое фото
+def test_process_inbox_lists_slots_once(roots, monkeypatch):
+    main, site = roots
+    make_jpeg(main / "1" / "39431.JPG", color=BLUE)
+    make_inbox_folder(main, "39430", {"a.jpg": RED, "b.jpg": GREEN})
+    make_inbox_folder(main, "39431", {"a.jpg": RED})
+    listed = []
+    real_scandir = os.scandir
+
+    def counting_scandir(path=None):
+        if isinstance(path, (str, Path)) and Path(path).parent.name in ("215", "35") and Path(path).name.isdigit():
+            listed.append(Path(path).relative_to(main.parent).as_posix())
+        return real_scandir(path) if path is not None else real_scandir()
+
+    monkeypatch.setattr(photos.os, "scandir", counting_scandir)
+
+    report, _ = process_inbox(main, site, {}, NOW)
+
+    assert report.processed == [("39430", 2), ("39431", 1)]
+    assert sorted(listed) == ["215/1", "215/2", "35/1", "35/2"]
+    assert sorted(os.listdir(main / "1")) == ["39430.jpg", "39431.jpg"]

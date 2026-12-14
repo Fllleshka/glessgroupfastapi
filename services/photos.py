@@ -6,7 +6,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from openpyxl import Workbook
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -99,6 +99,12 @@ def last_change(folder: Path, files: list[Path]) -> datetime:
     return datetime.fromtimestamp(max(stamps))
 
 
+# Сервер сетевого пути: \\192.168.20.215\фото товара\1\a.jpg → 192.168.20.215; локальный путь → None
+def file_server(path: Path | str) -> str | None:
+    anchor = PureWindowsPath(str(path)).anchor
+    return anchor.strip("\\").split("\\")[0] if anchor.startswith("\\\\") else None
+
+
 # Владелец файла в Windows: (SID, учётка DOMAIN\\login). Не на Windows или не удалось — (None, None);
 # учётку не удалось определить (например, удалена) — (SID, None)
 def file_owner(path: Path) -> tuple[str | None, str | None]:
@@ -113,8 +119,9 @@ def file_owner(path: Path) -> tuple[str | None, str | None]:
     except Exception as e:
         logger.warning(f"Не удалось узнать владельца {path}: {type(e).__name__}")
         return None, None
+    # Имя учётки спрашиваем у сервера, где лежит файл: учётки домена 215 (MAZDAOMSK) наш сервер не знает
     try:
-        name, domain, _ = win32security.LookupAccountSid(None, sid)
+        name, domain, _ = win32security.LookupAccountSid(file_server(path), sid)
         account = f"{domain}\\{name}" if domain else name
     except Exception:
         account = None
@@ -135,14 +142,21 @@ def convert_image(path: Path) -> Image.Image:
 
 # Запись <номер>.jpg в папку; старый файл с тем же номером в другом регистре (39430.JPG) удаляем,
 # иначе Windows оставит старое имя. Пишем во временный файл и подменяем — сайт не увидит недописанный
-def save_photo(image: Image.Image, folder: Path, number: str) -> None:
+def save_photo(image: Image.Image, folder: Path, number: str, names: dict[Path, set[str]] | None = None) -> None:
     target = folder / f"{number}.jpg"
-    for old in folder.iterdir():
-        if old.is_file() and old.name.lower() == target.name and old.name != target.name:
-            old.unlink()
+    # Имена файлов папки — один раз за разбор (в папке тысячи фото, перебор по одному по сети — минуты)
+    if names is None:
+        names = {}
+    if folder not in names:
+        with os.scandir(folder) as entries:
+            names[folder] = {entry.name for entry in entries}
+    for old in [name for name in names[folder] if name.lower() == target.name and name != target.name]:
+        (folder / old).unlink()
+        names[folder].discard(old)
     temp = folder / f"{number}.jpg.tmp"
     image.save(temp, format="JPEG", quality=JPEG_QUALITY, optimize=True)
     os.replace(temp, target)
+    names[folder].add(target.name)
 
 
 # Подключить сетевые папки 215 и 35 под FASTAPISMBUSER (у учётки пула IIS доступа к 215 нет)
@@ -205,6 +219,7 @@ def process_inbox(main: Path, site: Path, state: dict, now: datetime,
     check_slots(site)
 
     report = ParseReport()
+    names: dict[Path, set[str]] = {}
     broken_now: dict[str, str] = {}
     busy: set[str] = set()
 
@@ -242,7 +257,7 @@ def process_inbox(main: Path, site: Path, state: dict, now: datetime,
         try:
             for slot, image in enumerate(images, start=1):
                 for root in (main, site):
-                    save_photo(image, root / str(slot), name)
+                    save_photo(image, root / str(slot), name, names)
             shutil.rmtree(folder)
         except OSError as e:
             logger.warning(f"Фото {name}: не удалось записать: {e}")
