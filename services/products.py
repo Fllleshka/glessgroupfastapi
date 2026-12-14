@@ -17,8 +17,6 @@ from database.models import Products
 from sqlalchemy import select, func
 from datetime import date
 
-from services.smb import read_smb_file
-
 logger = logging.getLogger(__name__)
 
 COMITENT_STATE = "Квитанция комитента"

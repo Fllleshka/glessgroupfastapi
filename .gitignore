@@ -44,3 +44,6 @@ databasedata/photos_state.json
 
 # Ключ сервисного аккаунта Google Sheets
 databasedata/keyforgooglesheets.json
+
+# Служебные файлы ruff
+.ruff_cache/

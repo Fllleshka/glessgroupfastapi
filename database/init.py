@@ -1,4 +1,4 @@
-import database.models
+import database.models  # noqa: F401 - регистрация моделей
 
 from database.engine import usersdatabaseengine
 from database.engine import productsdatabaseengine

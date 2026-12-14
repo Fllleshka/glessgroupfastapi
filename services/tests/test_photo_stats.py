@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from database.engine import ProductsBase
-from database.models import PhotoRun, PhotoUpload, PhotoWeek
+from database.models import PhotoUpload, PhotoWeek
 from services import photo_stats
 from services.photo_stats import (normalize_sid, people_by_sid, surname, save_run, pending_runs, run_card_data,
                                   build_runs_update, sync_sheets, week_bounds, week_label, week_summary,

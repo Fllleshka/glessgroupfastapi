@@ -232,7 +232,7 @@ def photos_message(report, moment: datetime, owners: dict[str, str] | None = Non
         lines.append(f"⏸ Отложено до следующего разбора: {len(report.skipped)}")
         lines += bullets([f"{name} — {reason}" for name, reason in report.skipped])
     if report.trimmed:
-        lines.append(f"✂️ Взяты первые 5 фото: " + sample([f"{number} (было {total})"
+        lines.append("✂️ Взяты первые 5 фото: " + sample([f"{number} (было {total})"
                                                           for number, total in report.trimmed]))
     if report.errors:
         lines.append(f"❌ Не удалось записать: {len(report.errors)}")

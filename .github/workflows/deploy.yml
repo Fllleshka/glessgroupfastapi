@@ -51,9 +51,20 @@ jobs:
           echo "seconds=$(( $(date +%s) - STARTED ))" >> "$GITHUB_OUTPUT"
           exit $status
 
+  lint:
+    name: Линтер
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install ruff==0.17.7
+      - run: ruff check . --output-format github
+
   deploy:
     name: Обновление API на IIS
-    needs: test
+    needs: [test, lint]
     runs-on: [self-hosted, windows, glessapi]
     environment:
       name: production
