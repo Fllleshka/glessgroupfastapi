@@ -49,7 +49,7 @@ python -m pytest services/tests/test_doublegis.py -v
 | `services/` | Новая бизнес-логика (покрыта тестами) |
 | `schemas/` | Pydantic-модели ответов (`modelresponse.py`) |
 | `database/` | `engine.py` (две SQLite: `users.sqlite3`, `products.sqlite3` в `databasedata/`), `models.py`, `repository.py` |
-| `functions/` | `startfunctions.py` (lifespan, папки, логирование) и неиспользуемый `excel.py`. Новое сюда не пишем |
+| `functions/` | `startfunctions.py` (lifespan, папки, логирование). Новое сюда не пишем |
 | `deploy/` | PowerShell-скрипты деплоя и задач Планировщика |
 
 Старые роутеры и модули `functions/` консольной версии удалены 12.12 (история — в git). `dates.py` кодом не используется.
