@@ -7,10 +7,11 @@
     1. проверка, что в рабочей копии сервера нет ручных правок;
     2. резервная копия баз SQLite;
     3. переход на коммит, остановка пула, pip install, запуск пула;
-    4. проверка /api/v1/health;
-    5. при ошибке — откат на прежний коммит.
+    4. проверка /api/v1/health, затем задачи Планировщика (scheduled-tasks.ps1 новой версии);
+    5. если /health не прошёл — откат на прежний коммит.
 
-  Итог пишется в GITHUB_OUTPUT (result = ok | rollback | rollback_failed | error, detail, previous, seconds) —
+  Итог пишется в GITHUB_OUTPUT (result = ok | tasks_failed | rollback | rollback_failed | error,
+  detail, previous, seconds) —
   по нему шаг «Уведомление в Telegram» собирает сообщение.
 #>
 param(
@@ -109,7 +110,18 @@ catch {
     exit 1
 }
 if ($healthy) {
-    Step "Готово: GlessGroup API работает на $Commit"
+    Step "GlessGroup API работает на $Commit"
+    # Задачи Планировщика — по списку новой версии. Не обновились — код не откатываем: сервис работает
+    Step 'Задачи Планировщика'
+    try {
+        & (Join-Path $App 'deploy\scheduled-tasks.ps1') -App $App
+    }
+    catch {
+        Write-Host "::error::Задачи Планировщика не обновлены: $($_.Exception.Message)"
+        Write-Result 'tasks_failed' $_.Exception.Message
+        exit 1
+    }
+    Step 'Готово'
     Write-Result 'ok'
     exit 0
 }

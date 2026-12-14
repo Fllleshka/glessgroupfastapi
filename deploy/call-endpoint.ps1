@@ -1,28 +1,102 @@
 ﻿param(
     [Parameter(Mandatory)] [string]$Path,
+    [string]$Name = '',
     [string]$HostName = 'apigless.gless.group',
+    [string]$App = 'E:\glessgroupfastapi',
     [string]$LogDir = 'E:\glessgroupfastapi\logs\scheduled',
-    [int]$TimeoutSec = 600
+    [int]$TimeoutSec = 600,
+    [int]$Attempts = 3,
+    [int]$RetryDelaySec = 300,
+    [switch]$NoNotify
 )
+
+# Вызов ручки API из задачи Планировщика, журнал — logs\scheduled\<ручка>.log.
+# Сервис не ответил (нет соединения, таймаут, 503) — повтор до $Attempts раз через $RetryDelaySec секунд.
+# Ручка ответила ошибкой (4xx, 5xx кроме 503) — без повтора: причина в данных или во внешнем сервисе,
+# а карточку об ошибке ручка уже прислала сама.
+# Все попытки не удались — карточка в Telegram на рабочий аккаунт (ADMINTELEGRAMID) через TELEGRAMPROXY.
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 $logName = ($Path.Trim('/') -replace '[^\w]+', '_') + '.log'
 $logFile = Join-Path $LogDir $logName
-$bodyFile = New-TemporaryFile
+if (-not $Name) { $Name = $Path }
 
-$code = & curl.exe -sS -X POST --max-time $TimeoutSec `
-    -H "Content-Length: 0" `
-    --resolve "${HostName}:443:127.0.0.1" `
-    -o $bodyFile.FullName -w '%{http_code}' "https://$HostName$Path"
-$curlExit = $LASTEXITCODE
+function Write-Log([string]$Text) {
+    Add-Content -Path $logFile -Encoding UTF8 -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $Text"
+}
 
-$body = Get-Content $bodyFile.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-Remove-Item $bodyFile.FullName -Force
+# Один вызов ручки: код ответа, код выхода curl, тело ответа
+function Invoke-Endpoint {
+    $bodyFile = New-TemporaryFile
+    $code = & curl.exe -sS -X POST --max-time $TimeoutSec `
+        -H "Content-Length: 0" `
+        --resolve "${HostName}:443:127.0.0.1" `
+        -o $bodyFile.FullName -w '%{http_code}' "https://$HostName$Path"
+    $curlExit = $LASTEXITCODE
+    $body = Get-Content $bodyFile.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+    Remove-Item $bodyFile.FullName -Force
+    return @{ Code = "$code"; Exit = $curlExit; Body = $body }
+}
 
-$stamp = Get-Date -Format 'yyyy-MM-dd HH:mm:ss'
-Add-Content -Path $logFile -Encoding UTF8 -Value "$stamp POST $Path -> HTTP $code (curl exit $curlExit)`r`n$body`r`n"
+# Почему сервис не ответил — по коду curl
+function Get-Reason($result) {
+    if ($result.Exit -eq 0) { return "HTTP $($result.Code)" }
+    $known = @{ 6 = 'не найден адрес'; 7 = 'нет соединения'; 28 = 'таймаут'; 35 = 'ошибка TLS';
+                52 = 'пустой ответ'; 56 = 'соединение оборвалось' }
+    if ($known.ContainsKey([int]$result.Exit)) { return "$($known[[int]$result.Exit]) (curl $($result.Exit))" }
+    return "curl $($result.Exit)"
+}
 
-if ($curlExit -ne 0 -or [int]$code -lt 200 -or [int]$code -ge 300) { exit 1 }
-exit 0
+function Get-AttemptsWord([int]$Count) {
+    if ($Count % 10 -eq 1 -and $Count % 100 -ne 11) { return 'попытка' }
+    if ((2..4) -contains ($Count % 10) -and (12..14) -notcontains ($Count % 100)) { return 'попытки' }
+    return 'попыток'
+}
+
+# Карточка в Telegram. Токен и получатель — из .env приложения; значения не пишем в журнал
+function Send-Failure([string]$Reason) {
+    try {
+        $config = @{}
+        Get-Content (Join-Path $App '.env') -Encoding UTF8 | ForEach-Object {
+            if ($_ -match '^\s*([A-Za-z0-9_]+)\s*=\s*(.*)$') { $config[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'") }
+        }
+        $token = $config['TELEGRAMBOTKEY']
+        $chat = $config['ADMINTELEGRAMID']
+        if (-not $token -or -not $chat) {
+            Write-Log 'уведомление не отправлено: в .env нет TELEGRAMBOTKEY или ADMINTELEGRAMID'
+            return
+        }
+        $text = "❌ Задача «$Name» не выполнена: сервис не отвечал ($Attempts $(Get-AttemptsWord $Attempts))`n" +
+                "Причина: $Reason`n$(Get-Date -Format 'dd.MM.yyyy HH:mm')"
+        $json = @{ chat_id = $chat; text = $text } | ConvertTo-Json -Compress
+        $jsonFile = New-TemporaryFile
+        [IO.File]::WriteAllText($jsonFile.FullName, $json, (New-Object Text.UTF8Encoding $false))
+        $curlArgs = @('-sS', '-o', 'NUL', '-w', '%{http_code}', '--max-time', '30',
+                      '-H', 'Content-Type: application/json', '--data-binary', "@$($jsonFile.FullName)")
+        if ($config['TELEGRAMPROXY']) { $curlArgs += @('-x', $config['TELEGRAMPROXY']) }
+        $code = & curl.exe @curlArgs "https://api.telegram.org/bot$token/sendMessage"
+        Remove-Item $jsonFile.FullName -Force
+        Write-Log "уведомление о сбое отправлено: HTTP $code"
+    }
+    catch {
+        Write-Log "уведомление не отправлено: $($_.Exception.GetType().Name)"
+    }
+}
+
+for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+    $result = Invoke-Endpoint
+    $note = if ($Attempts -gt 1) { " [попытка $attempt из $Attempts]" } else { '' }
+    Write-Log "POST $Path -> HTTP $($result.Code) (curl exit $($result.Exit))$note`r`n$($result.Body)`r`n"
+
+    $unanswered = $result.Exit -ne 0 -or $result.Code -eq '000' -or $result.Code -eq '503'
+    if (-not $unanswered) {
+        if ([int]$result.Code -ge 200 -and [int]$result.Code -lt 300) { exit 0 }
+        exit 1    # ручка ответила ошибкой — не повторяем
+    }
+    if ($attempt -lt $Attempts) { Start-Sleep -Seconds $RetryDelaySec }
+}
+
+if (-not $NoNotify) { Send-Failure (Get-Reason $result) }
+exit 1

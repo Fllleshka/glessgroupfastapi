@@ -68,6 +68,9 @@ def deploy_line(env: dict, success: bool) -> str:
         return "🚀 Деплой — ⚪ отменён"
     if outcome == "ok":
         return "🚀 Деплой — ✅"
+    if outcome == "tasks_failed":
+        detail = f": {env['DEPLOY_DETAIL']}" if env.get("DEPLOY_DETAIL") else ""
+        return f"🚀 Деплой — ❌ код обновлён, /health ответил, но задачи Планировщика не обновлены{detail}"
     if outcome == "rollback":
         return f"🚀 Деплой — ❌ новая версия не ответила, откат на {previous}"
     if outcome == "rollback_failed":

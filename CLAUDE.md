@@ -86,6 +86,11 @@ python -m pytest services/tests/test_doublegis.py -v
 
 - `POST /api/v1/checkpricelists` (в `routers/pricelists.py`, 02:00): `check_files` — выгрузка 1С через `smb_file_mtime`, шесть прайсов в `PRICELISTSFOLDER`; старше 24 ч, нет файла или нет доступа → `notify_freshness`. Ничего не запускает.
 
+## Задачи Планировщика
+
+- `deploy/scheduled-tasks.ps1` вызывается из `deploy.ps1` после `/health` (`-App`), без `exit`, ошибки — исключением; папка `\GlessAPI\` = список `$Jobs` (Path / Script / Program; At, Hourly, Weekly, AtStartup; Attempts, NoNotify, Disabled), лишние задачи удаляются, защита от списка короче 10. Работающий mihomo не пересоздаётся, если действие не изменилось. Не задачи — исход `tasks_failed`, код не откатывается.
+- `deploy/call-endpoint.ps1`: повтор только если сервис не ответил (curl ≠ 0, 000, 503), до `-Attempts` (3) через 5 мин, затем карточка в Telegram (`ADMINTELEGRAMID`); ответ 4xx/5xx — без повтора.
+
 ## Уведомление о пайплайне
 
 - Job `notify` в deploy.yml (`if: always()`, self-hosted) → `deploy/notify_pipeline.py` (python из venv сервера): результаты jobs через `needs.*`, тесты — итоговая строка pytest, деплой — `GITHUB_OUTPUT` из `deploy.ps1` (`result` = ok | rollback | rollback_failed | error). Получатели `ADMINTELEGRAMID` и `USER_FLEISNER_TELEGRAMID` из `.env` сервера, через `TELEGRAMPROXY`. Ошибка отправки пайплайн не роняет.

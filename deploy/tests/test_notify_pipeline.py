@@ -71,6 +71,8 @@ def test_message_tests_failed():
 @pytest.mark.parametrize("outcome, detail, line", [
     ("rollback_failed", "", "🚀 Деплой — ❌ сервис не отвечает и после отката на 4be4300"),
     ("error", "pip install не удался", "🚀 Деплой — ❌ pip install не удался"),
+    ("tasks_failed", "Отказано в доступе",
+     "🚀 Деплой — ❌ код обновлён, /health ответил, но задачи Планировщика не обновлены: Отказано в доступе"),
     ("", "", "🚀 Деплой — ❌ подробности по ссылке"),
 ])
 def test_message_deploy_errors(outcome, detail, line):

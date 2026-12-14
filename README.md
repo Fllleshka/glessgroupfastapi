@@ -128,9 +128,10 @@ glessgroupfastapi/
 ├── database/                  # SQLAlchemy 2: движки, модели, сотрудники из .env
 ├── deploy/
 │   ├── deploy.ps1             # Деплой на IIS с проверкой /health и откатом
-│   ├── call-endpoint.ps1      # Вызов ручки из Планировщика с журналом
+│   ├── call-endpoint.ps1      # Вызов ручки из Планировщика: журнал, повторы, карточка о сбое
 │   ├── cleanup-logs.ps1       # Чистка журналов
-│   └── scheduled-tasks.ps1    # Регистрация задач Планировщика
+│   ├── notify_pipeline.py     # Уведомление о пайплайне в Telegram
+│   └── scheduled-tasks.ps1    # Задачи Планировщика по списку (вызывается деплоем)
 └── .github/workflows/deploy.yml
 ```
 
@@ -264,6 +265,8 @@ python -m pytest routers/tests services/tests database/tests deploy/tests -q
 ### Деплой
 
 `push` в `master` → GitHub Actions: тесты на `ubuntu-latest` → self-hosted раннер на сервере → `deploy/deploy.ps1`: обновление кода, зависимостей, перезапуск сайта в IIS, проверка `/health`; если новая версия не отвечает — автоматический откат на предыдущую.
+
+После проверки `/health` деплой запускает `deploy/scheduled-tasks.ps1`: задачи в папке Планировщика `\GlessAPI\` приводятся к списку `$Jobs` (новые создаются, изменённые обновляются, лишние удаляются; прокси mihomo — тоже задача из списка). Ручки вызывает `deploy/call-endpoint.ps1`: если сервис не ответил (нет соединения, таймаут, 503), до трёх попыток через 5 минут, затем карточка «❌ Задача … не выполнена» в Telegram; если ручка ответила ошибкой — без повтора.
 
 Последний шаг пайплайна — уведомление в Telegram (`deploy/notify_pipeline.py`), и при успехе, и при ошибке: версия, коммит, тесты (сколько пройдено, время), деплой (`/health`, откат). Получатели — рабочий аккаунт (`ADMINTELEGRAMID`) и личный (`USER_FLEISNER_TELEGRAMID`); токен и прокси берутся из `.env` на сервере, в GitHub секретов нет.
 
