@@ -9,6 +9,9 @@
     3. переход на коммит, остановка пула, pip install, запуск пула;
     4. проверка /api/v1/health;
     5. при ошибке — откат на прежний коммит.
+
+  Итог пишется в GITHUB_OUTPUT (result = ok | rollback | rollback_failed | error, detail, previous, seconds) —
+  по нему шаг «Уведомление в Telegram» собирает сообщение.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Commit,
@@ -24,6 +27,16 @@ $ErrorActionPreference = 'Stop'
 Import-Module WebAdministration
 
 $Python = Join-Path $App '.venv\Scripts\python.exe'
+$Watch = [Diagnostics.Stopwatch]::StartNew()
+$Previous = ''
+
+# Итог деплоя для следующих шагов GitHub Actions (вне Actions ничего не пишет)
+function Write-Result($result, $detail = '') {
+    if (-not $env:GITHUB_OUTPUT) { return }
+    $firstLine = ($detail -split "`r?`n")[0]
+    $text = "result=$result`ndetail=$firstLine`nprevious=$Previous`nseconds=$([int]$Watch.Elapsed.TotalSeconds)`n"
+    [IO.File]::AppendAllText($env:GITHUB_OUTPUT, $text, (New-Object Text.UTF8Encoding $false))
+}
 
 function Step($text) { Write-Host "==> $text" }
 
@@ -57,6 +70,7 @@ function Test-Healthy {
     return $false
 }
 
+try {
 # 1. Рабочая копия чистая
 Step "Проверка рабочей копии $App"
 $dirty = Invoke-Git status --porcelain --untracked-files=no
@@ -87,8 +101,16 @@ Install-AndStart
 
 # 4. Проверка
 Step 'Проверка /api/v1/health'
-if (Test-Healthy) {
+$healthy = Test-Healthy
+}
+catch {
+    Write-Host "::error::$($_.Exception.Message)"
+    Write-Result 'error' $_.Exception.Message
+    exit 1
+}
+if ($healthy) {
     Step "Готово: GlessGroup API работает на $Commit"
+    Write-Result 'ok'
     exit 0
 }
 
@@ -96,6 +118,12 @@ if (Test-Healthy) {
 Write-Host "::error::Новая версия не прошла проверку — откат на $Previous"
 Invoke-Git checkout -q --force --detach $Previous
 Install-AndStart
-if (Test-Healthy) { Write-Host '   откат выполнен, старая версия отвечает' }
-else { Write-Host '::error::Сервис не отвечает и после отката' }
+if (Test-Healthy) {
+    Write-Host '   откат выполнен, старая версия отвечает'
+    Write-Result 'rollback'
+}
+else {
+    Write-Host '::error::Сервис не отвечает и после отката'
+    Write-Result 'rollback_failed'
+}
 exit 1

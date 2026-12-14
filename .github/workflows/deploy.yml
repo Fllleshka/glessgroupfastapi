@@ -6,6 +6,9 @@
 #
 # Деплой выполняет self-hosted раннер на сервере (метка glessapi).
 # На pull_request не запускается: чужой код не должен попадать на сервер.
+#
+# Последний шаг — уведомление в Telegram (deploy/notify_pipeline.py): запускается всегда, даже если тесты
+# или деплой упали; токен и получатели (рабочий и личный аккаунт) — из .env на сервере.
 
 name: Deploy
 
@@ -25,7 +28,12 @@ jobs:
   test:
     name: Тесты
     runs-on: ubuntu-latest
+    outputs:
+      summary: ${{ steps.pytest.outputs.summary }}
+      seconds: ${{ steps.pytest.outputs.seconds }}
     steps:
+      - name: Время начала
+        run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
@@ -33,7 +41,15 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - run: python -m pytest routers/tests services/tests database/tests -q
+      - name: pytest
+        id: pytest
+        run: |
+          set +e
+          python -m pytest routers/tests services/tests database/tests deploy/tests -q | tee pytest.log
+          status=${PIPESTATUS[0]}
+          echo "summary=$(tail -n 1 pytest.log)" >> "$GITHUB_OUTPUT"
+          echo "seconds=$(( $(date +%s) - STARTED ))" >> "$GITHUB_OUTPUT"
+          exit $status
 
   deploy:
     name: Обновление API на IIS
@@ -43,10 +59,41 @@ jobs:
       name: production
       url: https://apigless.gless.group/documentation
     timeout-minutes: 15
+    outputs:
+      result: ${{ steps.deploy.outputs.result }}
+      detail: ${{ steps.deploy.outputs.detail }}
+      previous: ${{ steps.deploy.outputs.previous }}
+      seconds: ${{ steps.deploy.outputs.seconds }}
     steps:
       - uses: actions/checkout@v5
       - name: Деплой
+        id: deploy
         shell: powershell
         run: |
           .\deploy\deploy.ps1 -Commit "${{ github.sha }}"
           exit $LASTEXITCODE
+
+  notify:
+    name: Уведомление в Telegram
+    needs: [test, deploy]
+    if: always()
+    runs-on: [self-hosted, windows, glessapi]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Отправка
+        shell: powershell
+        env:
+          PYTHONIOENCODING: utf-8
+          TEST_RESULT: ${{ needs.test.result }}
+          TEST_SUMMARY: ${{ needs.test.outputs.summary }}
+          TEST_SECONDS: ${{ needs.test.outputs.seconds }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          DEPLOY_OUTCOME: ${{ needs.deploy.outputs.result }}
+          DEPLOY_DETAIL: ${{ needs.deploy.outputs.detail }}
+          DEPLOY_PREVIOUS: ${{ needs.deploy.outputs.previous }}
+          DEPLOY_SECONDS: ${{ needs.deploy.outputs.seconds }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          & E:\glessgroupfastapi\.venv\Scripts\python.exe deploy\notify_pipeline.py

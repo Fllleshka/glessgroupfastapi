@@ -22,7 +22,7 @@
 ## Деплой
 
 `push` в `master` запускает `.github/workflows/deploy.yml`:
-1. job `test` на `ubuntu-latest`: `python -m pytest routers/tests services/tests database/tests -q`;
+1. job `test` на `ubuntu-latest`: `python -m pytest routers/tests services/tests database/tests deploy/tests -q`;
 2. job `deploy` на self-hosted раннере (`self-hosted, windows, glessapi`): `deploy/deploy.ps1`.
 
 Следствия:
@@ -35,7 +35,7 @@
 ```bash
 pip install -r requirements-dev.txt
 python main.py                                  # локально, порт 8000
-python -m pytest routers/tests services/tests database/tests -v
+python -m pytest routers/tests services/tests database/tests deploy/tests -v
 python -m pytest services/tests/test_doublegis.py -v
 ```
 
@@ -85,6 +85,10 @@ python -m pytest services/tests/test_doublegis.py -v
 ## Ночная проверка (`services/freshness.py`)
 
 - `POST /api/v1/checkpricelists` (в `routers/pricelists.py`, 02:00): `check_files` — выгрузка 1С через `smb_file_mtime`, шесть прайсов в `PRICELISTSFOLDER`; старше 24 ч, нет файла или нет доступа → `notify_freshness`. Ничего не запускает.
+
+## Уведомление о пайплайне
+
+- Job `notify` в deploy.yml (`if: always()`, self-hosted) → `deploy/notify_pipeline.py` (python из venv сервера): результаты jobs через `needs.*`, тесты — итоговая строка pytest, деплой — `GITHUB_OUTPUT` из `deploy.ps1` (`result` = ok | rollback | rollback_failed | error). Получатели `ADMINTELEGRAMID` и `USER_FLEISNER_TELEGRAMID` из `.env` сервера, через `TELEGRAMPROXY`. Ошибка отправки пайплайн не роняет.
 
 ## Тесты
 

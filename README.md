@@ -256,7 +256,7 @@ python main.py                   # http://127.0.0.1:8000/documentation
 ### Тесты
 
 ```bash
-python -m pytest routers/tests services/tests database/tests -q
+python -m pytest routers/tests services/tests database/tests deploy/tests -q
 ```
 
 Сервисы тестируются на данных из фабрики (`services/tests/factories.py`) и базе SQLite в памяти; конвейеры `create_*` — через ручку с подменённым сервисом (`monkeypatch`); внешние API, файл-сервер и Telegram подменяются.
@@ -264,6 +264,8 @@ python -m pytest routers/tests services/tests database/tests -q
 ### Деплой
 
 `push` в `master` → GitHub Actions: тесты на `ubuntu-latest` → self-hosted раннер на сервере → `deploy/deploy.ps1`: обновление кода, зависимостей, перезапуск сайта в IIS, проверка `/health`; если новая версия не отвечает — автоматический откат на предыдущую.
+
+Последний шаг пайплайна — уведомление в Telegram (`deploy/notify_pipeline.py`), и при успехе, и при ошибке: версия, коммит, тесты (сколько пройдено, время), деплой (`/health`, откат). Получатели — рабочий аккаунт (`ADMINTELEGRAMID`) и личный (`USER_FLEISNER_TELEGRAMID`); токен и прокси берутся из `.env` на сервере, в GitHub секретов нет.
 
 ---
 
