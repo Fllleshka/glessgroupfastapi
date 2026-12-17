@@ -27,17 +27,24 @@ function Write-Log([string]$Text) {
     Add-Content -Path $logFile -Encoding UTF8 -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $Text"
 }
 
-# Один вызов ручки: код ответа, код выхода curl, тело ответа
+# Один вызов ручки: код ответа, код выхода curl, тело ответа, текст ошибки curl.
+# --ssl-revoke-best-effort: Schannel не падает, если сервер списка отзыва (CRL Let's Encrypt) недоступен —
+# запрос идёт на свой же 127.0.0.1, проверка отзыва здесь не нужна (curl 35 ночью 17.12).
+# Текст ошибки — через --stderr в файл (перенаправление 2> в PowerShell 5.1 при Stop даёт исключение)
 function Invoke-Endpoint {
     $bodyFile = New-TemporaryFile
-    $code = & curl.exe -sS -X POST --max-time $TimeoutSec `
+    $errFile = New-TemporaryFile
+    $code = & curl.exe -sS -X POST --max-time $TimeoutSec --ssl-revoke-best-effort `
         -H "Content-Length: 0" `
         --resolve "${HostName}:443:127.0.0.1" `
+        --stderr $errFile.FullName `
         -o $bodyFile.FullName -w '%{http_code}' "https://$HostName$Path"
     $curlExit = $LASTEXITCODE
     $body = Get-Content $bodyFile.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-    Remove-Item $bodyFile.FullName -Force
-    return @{ Code = "$code"; Exit = $curlExit; Body = $body }
+    $err = Get-Content $errFile.FullName -Raw -ErrorAction SilentlyContinue
+    Remove-Item $bodyFile.FullName, $errFile.FullName -Force
+    $err = if ($err) { $err.Trim() } else { '' }
+    return @{ Code = "$code"; Exit = $curlExit; Body = $body; Error = $err }
 }
 
 # Почему сервис не ответил — по коду curl
@@ -45,8 +52,9 @@ function Get-Reason($result) {
     if ($result.Exit -eq 0) { return "HTTP $($result.Code)" }
     $known = @{ 6 = 'не найден адрес'; 7 = 'нет соединения'; 28 = 'таймаут'; 35 = 'ошибка TLS';
                 52 = 'пустой ответ'; 56 = 'соединение оборвалось' }
-    if ($known.ContainsKey([int]$result.Exit)) { return "$($known[[int]$result.Exit]) (curl $($result.Exit))" }
-    return "curl $($result.Exit)"
+    $reason = if ($known.ContainsKey([int]$result.Exit)) { "$($known[[int]$result.Exit]) (curl $($result.Exit))" } else { "curl $($result.Exit)" }
+    if ($result.Error) { $reason += "`n$(($result.Error -split "`n")[0])" }
+    return $reason
 }
 
 function Get-AttemptsWord([int]$Count) {
@@ -88,7 +96,8 @@ function Send-Failure([string]$Reason) {
 for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
     $result = Invoke-Endpoint
     $note = if ($Attempts -gt 1) { " [попытка $attempt из $Attempts]" } else { '' }
-    Write-Log "POST $Path -> HTTP $($result.Code) (curl exit $($result.Exit))$note`r`n$($result.Body)`r`n"
+    $curlError = if ($result.Error) { "`r`ncurl: $($result.Error)" } else { '' }
+    Write-Log "POST $Path -> HTTP $($result.Code) (curl exit $($result.Exit))$note$curlError`r`n$($result.Body)`r`n"
 
     $unanswered = $result.Exit -ne 0 -or $result.Code -eq '000' -or $result.Code -eq '503'
     if (-not $unanswered) {
