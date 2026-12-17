@@ -9,6 +9,9 @@ from services.avito import AVITO_ATF_FILE
 from services.avito import load_atf_rules
 from services.avito import find_atf
 from services.avito import load_avito_values
+from services.avito import AVITO_ASTM_FILE
+from services.avito import load_astm_rules
+from services.avito import find_astm
 
 
 def test_normalize_oil_number():
@@ -71,3 +74,25 @@ def test_find_atf_real_names():
     assert find_atf("Масло для АКПП, (M3/M5/F1), 200л, литрами на розлив, (ПИФ)", rules) == ["ATF M-III", "ATF M-V", "ATF F-1"]
     assert find_atf("Масло трансмиссионное, гипоидное, 1л, GL-5, для заднего редуктора, раздатки", rules) == []
     assert find_atf(None, rules) == []
+
+
+def test_astm_rules_values_in_avito_dictionary():
+    allowed = load_avito_values(AVITO_ASTM_FILE, "ASTM")
+    assert len(allowed) == 32
+    rules = load_astm_rules(AVITO_OILS_SPECS_FILE)
+    for values in rules.values():
+        for value in values:
+            assert value in allowed
+
+
+def test_find_astm_real_numbers():
+    rules = load_astm_rules(AVITO_OILS_SPECS_FILE)
+    assert find_astm("FELIX Prolonger, G11", rules) == ["D3306", "D4985"]
+    assert find_astm("FELIX PROLONGER", rules) == ["D3306", "D4985"]
+    assert find_astm("FELIX Carbox", rules) == ["D3306", "D4985", "D6210"]
+    assert find_astm("FELIX Carbox SQ", rules) == ["D3306", "D4985"]
+    assert find_astm("LL2GP60", rules) == ["D3306"]
+    assert find_astm("LL2RP60", rules) == ["D3306"]
+    assert find_astm("C122CL005A4X", rules) == ["D3306"]
+    assert find_astm("РосДот - 4", rules) == []
+    assert find_astm(None, rules) == []

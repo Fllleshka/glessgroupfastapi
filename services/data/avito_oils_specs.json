@@ -10,5 +10,13 @@
     "ATF-FZ": ["ATF FZ"],
     "T-IV": ["Type T-IV"],
     "M3/M5/F1": ["ATF M-III", "ATF M-V", "ATF F-1"]
+  },
+  "astm_by_number": {
+    "FELIX PROLONGER": ["D3306", "D4985"],
+    "FELIX CARBOX": ["D3306", "D4985", "D6210"],
+    "FELIX CARBOX SQ": ["D3306", "D4985"],
+    "LL2GP60": ["D3306"],
+    "LL2RP60": ["D3306"],
+    "C122CL005A4X": ["D3306"]
   }
 }

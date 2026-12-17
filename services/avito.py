@@ -22,6 +22,7 @@ AVITO_TOFIX_FILE = "avitooutputinstock_tofix.xlsx"
 AVITO_BRANDS_FILE = Path(__file__).resolve().parent / "data" / "avito_brands.xml"
 AVITO_OILS_SPECS_FILE = Path(__file__).resolve().parent / "data" / "avito_oils_specs.json"
 AVITO_ATF_FILE = Path(__file__).resolve().parent / "data" / "avito_atf.xml"
+AVITO_ASTM_FILE = Path(__file__).resolve().parent / "data" / "avito_astm.xml"
 
 # Постоянные поля объявления (как в рабочем прайсе)
 AVITO_AD_STATUS = "Free"
@@ -302,6 +303,20 @@ def find_atf(name: str | None, rules: dict[str, list[str]]) -> list[str]:
                 if value not in result:
                     result.append(value)
     return result
+
+# Функция загрузки стандартов ASTM охлаждающих жидкостей: фрагмент номера -> стандарты ASTM
+def load_astm_rules(path: Path) -> dict[str, list[str]]:
+    with open(path, encoding="utf-8") as file:
+        data = json.load(file)["astm_by_number"]
+    return {normalize_oil_number(key): list(value) for key, value in data.items()}
+
+# Стандарты ASTM по номеру: самый длинный совпавший ключ
+def find_astm(number: str | None, rules: dict[str, list[str]]) -> list[str]:
+    normalized_number = normalize_oil_number(number)
+    found = [key for key in rules if key and key in normalized_number]
+    if not found:
+        return []
+    return rules[max(found, key=len)]
 
 # Функция загрузки справочника значений Авито (ATF, API, ACEA, SAE): <...Values><Тег>значение</Тег>
 def load_avito_values(path: Path, tag: str) -> set[str]:
