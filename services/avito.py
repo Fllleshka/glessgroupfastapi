@@ -89,7 +89,6 @@ AVITO_OIL_EXCLUDED = ("Масло компрессорное", "Жидкость
 OIL_DRAFT = "на розлив"
 OIL_BARREL = "бочка"
 OIL_DRAFT_VOLUME = 1.0
-COOLANT_DENSITY = 1.07  # кг/л, для канистр антифриза в кг
 SAE_NOT_CLASSIFIED = "Не подлежит классификации по SAE"
 AVITO_DOT_VALUES = ("DOT 3", "DOT 4", "DOT 4+", "DOT 5", "DOT 5.1", "DOT 6")
 # Цвет охлаждающей жидкости: основа слова в названии -> значение Авито (сине-зелёный — раньше синего и зелёного)
@@ -426,7 +425,7 @@ def avito_oil_excluded(name: str) -> bool:
 def _to_float(text: str) -> float:
     return float(text.replace(",", "."))
 
-# Объём в литрах из названия: розлив -> 1 л, «4л+1л» -> 5, кг антифриза -> по плотности
+# Объём в литрах из названия: розлив -> 1 л, «4л+1л» -> 5, кг антифриза считаем литрами (5 кг -> 5 л, 17.12)
 def oil_volume_liters(name: str) -> float | None:
     if OIL_DRAFT in name.lower():
         return OIL_DRAFT_VOLUME
@@ -436,10 +435,7 @@ def oil_volume_liters(name: str) -> float | None:
     match = VOLUME_ONE.search(name)
     if match is None:
         return None
-    value = _to_float(match.group(1))
-    if match.group(2).lower() == "кг":
-        return value / COOLANT_DENSITY
-    return value
+    return _to_float(match.group(1))
 
 # Ближайшее значение объёма из справочника Авито («0,5 л»)
 def avito_volume(liters: float, volumes: list[str]) -> str:

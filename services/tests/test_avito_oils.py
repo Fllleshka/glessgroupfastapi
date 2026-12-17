@@ -169,7 +169,8 @@ def test_avito_oil_excluded():
     ("Жидкость тормозная, 0,910 л., (ПИФ)", 0.91),
     ("Жидкость тормозная, 0.455 л., (ПИФ)", 0.455),
     ("Масло моторное, 1л.830077226", 1.0),
-    ("Антифриз, 1кг. канистра, зелёный, G11", 1 / 1.07),
+    ("Антифриз, 1кг. канистра, зелёный, G11", 1.0),
+    ("Антифриз, 5кг. зелёный", 5.0),
     ("Смазка ЛИТОЛ", None),
 ])
 def test_oil_volume_liters(name, liters):
@@ -184,7 +185,7 @@ def test_avito_volume_nearest():
     volumes = OILS.templates[OIL_BRAKE]["volumes"]
     assert avito_volume(0.455, volumes) == "0,5 л"
     assert avito_volume(0.91, volumes) == "1 л"
-    assert avito_volume(3 / 1.07, OILS.templates[OIL_COOLANT]["volumes"]) == "3 л"
+    assert avito_volume(5.0, OILS.templates[OIL_COOLANT]["volumes"]) == "5 л"
 
 
 def test_oil_sae_and_specs():
