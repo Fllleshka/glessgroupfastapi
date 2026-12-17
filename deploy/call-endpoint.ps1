@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory)] [string]$Path,
     [string]$Name = '',
-    [string]$HostName = 'apigless.gless.group',
+    [string]$BaseUrl = 'http://127.0.0.1:8090',
     [string]$App = 'E:\glessgroupfastapi',
     [string]$LogDir = 'E:\glessgroupfastapi\logs\scheduled',
     [int]$TimeoutSec = 600,
@@ -11,6 +11,8 @@
 )
 
 # Вызов ручки API из задачи Планировщика, журнал — logs\scheduled\<ручка>.log.
+# Ручки вызываются по локальной привязке сайта http://127.0.0.1:8090 (её создаёт deploy.ps1), без TLS:
+# ночью 17–18.12 рукопожатие с самим собой по HTTPS зависало ~38 с и падало (curl 35).
 # Сервис не ответил (нет соединения, таймаут, 503) — повтор до $Attempts раз через $RetryDelaySec секунд.
 # Ручка ответила ошибкой (4xx, 5xx кроме 503) — без повтора: причина в данных или во внешнем сервисе,
 # а карточку об ошибке ручка уже прислала сама.
@@ -28,17 +30,14 @@ function Write-Log([string]$Text) {
 }
 
 # Один вызов ручки: код ответа, код выхода curl, тело ответа, текст ошибки curl.
-# --ssl-revoke-best-effort: Schannel не падает, если сервер списка отзыва (CRL Let's Encrypt) недоступен —
-# запрос идёт на свой же 127.0.0.1, проверка отзыва здесь не нужна (curl 35 ночью 17.12).
 # Текст ошибки — через --stderr в файл (перенаправление 2> в PowerShell 5.1 при Stop даёт исключение)
 function Invoke-Endpoint {
     $bodyFile = New-TemporaryFile
     $errFile = New-TemporaryFile
-    $code = & curl.exe -sS -X POST --max-time $TimeoutSec --ssl-revoke-best-effort `
+    $code = & curl.exe -sS -X POST --max-time $TimeoutSec `
         -H "Content-Length: 0" `
-        --resolve "${HostName}:443:127.0.0.1" `
         --stderr $errFile.FullName `
-        -o $bodyFile.FullName -w '%{http_code}' "https://$HostName$Path"
+        -o $bodyFile.FullName -w '%{http_code}' "$BaseUrl$Path"
     $curlExit = $LASTEXITCODE
     $body = Get-Content $bodyFile.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
     $err = Get-Content $errFile.FullName -Raw -ErrorAction SilentlyContinue

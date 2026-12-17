@@ -19,6 +19,8 @@ param(
     [string]$App = 'E:\glessgroupfastapi',
     [string]$Backups = 'E:\glessgroupfastapi-backups',
     [string]$Pool = 'glessapi',
+    [string]$Site = 'glessapi',
+    [int]$LocalPort = 8090,
     [string]$HostName = 'apigless.gless.group',
     [int]$KeepBackups = 20
 )
@@ -60,6 +62,14 @@ function Install-AndStart {
     Start-WebAppPool -Name $Pool
 }
 
+# Локальная привязка сайта http://127.0.0.1:$LocalPort — по ней задачи Планировщика вызывают ручки без TLS
+# (call-endpoint.ps1). Снаружи не доступна: слушает только 127.0.0.1. Есть — ничего не делает
+function Add-LocalBinding {
+    if (Get-WebBinding -Name $Site -Protocol http -IPAddress '127.0.0.1' -Port $LocalPort) { return }
+    New-WebBinding -Name $Site -Protocol http -IPAddress '127.0.0.1' -Port $LocalPort
+    Write-Host "   добавлена привязка http://127.0.0.1:$LocalPort"
+}
+
 # Запрос к своему сайту по HTTPS через 127.0.0.1 — с правильным SNI
 function Test-Healthy {
     for ($i = 1; $i -le 10; $i++) {
@@ -98,6 +108,7 @@ if (Test-Path $Data) {
 Step "Переход на $Commit"
 Invoke-Git fetch -q --prune origin
 Invoke-Git checkout -q --force --detach $Commit
+Add-LocalBinding
 Install-AndStart
 
 # 4. Проверка
