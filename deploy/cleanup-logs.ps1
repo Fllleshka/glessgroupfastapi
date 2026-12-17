@@ -1,6 +1,7 @@
 ﻿param(
     [string]$App = 'E:\glessgroupfastapi',
     [string]$MihomoDir = 'E:\mihomo',
+    [string]$SiteName = 'glessapi',
     [int]$Days = 30,
     [int]$MaxSizeMB = 50
 )
@@ -9,7 +10,8 @@
 # 1. Большие журналы, в которые пишут постоянно (fastapi.log, mihomo.log, logs\scheduled\*.log),
 #    не удаляются: копия с датой в имени, затем файл очищается. Переименовать открытый файл
 #    на Windows нельзя, а копировать и очищать — можно.
-# 2. Копии с датой (*.log.ГГГГ-ММ-ДД) и журналы IIS python.log* старше $Days дней удаляются.
+# 2. Копии с датой (*.log.ГГГГ-ММ-ДД), журналы IIS python.log* и журналы запросов IIS сайта
+#    (W3SVC<id>\u_ex*.log) старше $Days дней удаляются.
 
 $ErrorActionPreference = 'Continue'
 $LogDir = Join-Path $App 'logs'
@@ -52,6 +54,21 @@ $Targets = @(
     @{ Path = $ScheduledDir; Match = $Copies },
     @{ Path = $MihomoDir;    Match = $Copies }
 )
+
+# Журналы запросов IIS: каталог из настроек сайта (logFile.directory + W3SVC<id сайта>).
+# Текущий файл дня IIS держит открытым, но он и не старше $Days — до него очередь не дойдёт
+try {
+    Import-Module WebAdministration -ErrorAction Stop
+    $Site = Get-Website | Where-Object { $_.Name -eq $SiteName }
+    if ($Site) {
+        $IisRoot = [Environment]::ExpandEnvironmentVariables($Site.logFile.directory)
+        $Targets += @{ Path = (Join-Path $IisRoot "W3SVC$($Site.id)"); Match = '^u_ex\d+\.log$' }
+    } else {
+        Write-Journal "сайт IIS $SiteName не найден — журналы W3SVC не чистятся"
+    }
+} catch {
+    Write-Journal "журналы IIS не определены: $($_.Exception.Message)"
+}
 
 $Removed = 0
 foreach ($Target in $Targets) {
