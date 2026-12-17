@@ -11,7 +11,7 @@ from database.init import init_database, close_database
 from database.insertintables import initusers
 
 # Определяем корень проекта
-basedir = Path(__file__).resolve().parent.parent
+basedir = Path(__file__).resolve().parent
 # Путь к папке с логами
 logsdir = basedir / "logs"
 # Путь к папке со статичными файлами

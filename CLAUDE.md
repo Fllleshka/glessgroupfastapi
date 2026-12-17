@@ -49,10 +49,10 @@ python -m pytest services/tests/test_doublegis.py -v
 | `services/` | Новая бизнес-логика (покрыта тестами) |
 | `schemas/` | Pydantic-модели ответов (`modelresponse.py`) |
 | `database/` | `engine.py` (две SQLite: `users.sqlite3`, `products.sqlite3` в `databasedata/`), `models.py`, `repository.py` |
-| `functions/` | `startfunctions.py` (lifespan, папки, логирование). Новое сюда не пишем |
+| `startup.py` | lifespan, создание папок, логирование, пути (`basedir`, `logsdir`, `staticdir`); перенесён из `functions/` 17.12 |
 | `deploy/` | PowerShell-скрипты деплоя и задач Планировщика |
 
-Старые роутеры и модули `functions/` консольной версии удалены 12.12 (история — в git). `dates.py` кодом не используется.
+Старые роутеры и модули `functions/` консольной версии удалены 12.12, сама папка — 17.12 (история — в git). `dates.py` кодом не используется.
 
 ## Прайс-листы (`services/`)
 

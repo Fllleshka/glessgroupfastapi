@@ -6,7 +6,7 @@ import uvicorn
 import os
 
 # Импорт lifespan
-from functions.startfunctions import lifespan, createdirs, staticdir
+from startup import lifespan, createdirs, staticdir
 # Импорт роутера для проверки доступности сервиса
 from routers.checkstatus import check_status
 # Импорт роутера для call центра

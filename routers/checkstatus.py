@@ -1,3 +1,5 @@
+import logging
+
 # Импорт основной библиотеки FastAPI
 from fastapi import APIRouter, Request, Response, status
 # Импорт инструментов SQLAlchemy для проверки баз
@@ -7,8 +9,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 # Импорт движков баз данных
 from database.engine import usersdatabaseengine, productsdatabaseengine, balancesdatabaseengine
-# Импорт логгера
-from functions.startfunctions import logger
+
+logger = logging.getLogger(__name__)
 
 # Объявление роутера для проверки состояния сервиса
 check_status = APIRouter()
