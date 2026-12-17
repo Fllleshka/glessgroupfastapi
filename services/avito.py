@@ -24,6 +24,7 @@ AVITO_OILS_SPECS_FILE = Path(__file__).resolve().parent / "data" / "avito_oils_s
 AVITO_ATF_FILE = Path(__file__).resolve().parent / "data" / "avito_atf.xml"
 AVITO_ASTM_FILE = Path(__file__).resolve().parent / "data" / "avito_astm.xml"
 AVITO_API_FILE = Path(__file__).resolve().parent / "data" / "avito_api.xml"
+AVITO_ACEA_FILE = Path(__file__).resolve().parent / "data" / "avito_acea.xml"
 AVITO_SAE_MOTOR_FILE = Path(__file__).resolve().parent / "data" / "avito_sae_motor.xml"
 
 # Постоянные поля объявления (как в рабочем прайсе)

@@ -13,6 +13,7 @@ from services.avito import AVITO_ASTM_FILE
 from services.avito import load_astm_rules
 from services.avito import find_astm
 from services.avito import AVITO_API_FILE
+from services.avito import AVITO_ACEA_FILE
 from services.avito import AVITO_SAE_MOTOR_FILE
 
 
@@ -112,3 +113,11 @@ def test_avito_sae_motor_dictionary():
     allowed = load_avito_values(AVITO_SAE_MOTOR_FILE, "SAE")
     assert len(allowed) == 42
     assert {"0W-20", "5W-30", "5W-40"} <= allowed
+
+
+def test_oil_specs_acea_values_in_avito_dictionary():
+    allowed = load_avito_values(AVITO_ACEA_FILE, "ACEA")
+    assert len(allowed) == 33
+    for spec in load_oil_specs(AVITO_OILS_SPECS_FILE).values():
+        for value in spec.acea:
+            assert value in allowed
