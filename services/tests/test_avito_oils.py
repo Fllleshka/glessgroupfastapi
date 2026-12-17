@@ -273,3 +273,10 @@ def test_build_avito_pricelist_with_oils():
     # Без справочников масел (как раньше) масла не выгружаются, смазки — да
     assert avito_skip(products[1], False)
     assert not avito_skip(products[4], False)
+
+
+def test_avito_skip_excluded_id():
+    product = factories.make_product({"id_in_1c": 27305, "name": "Масло моторное, 20л, для турбин",
+                                      "producer": "LIQUI MOLY", "number": "3708 Top Tec 4200 5W-30"})
+    assert avito_skip(product, True)
+    assert avito_skip(product, False)

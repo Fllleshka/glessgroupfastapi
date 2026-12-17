@@ -86,6 +86,8 @@ AVITO_OIL_KINDS = (
 )
 # Не выгружаем вообще (решение 11)
 AVITO_OIL_EXCLUDED = ("Масло компрессорное", "Жидкость для тестирования форсунок")
+# Отдельные позиции, которые не выгружаем (id в 1С): 27305 — Liqui Moly 20 л, продаётся за литр (17.12)
+AVITO_EXCLUDED_IDS = {27305}
 OIL_DRAFT = "на розлив"
 OIL_BARREL = "бочка"
 OIL_DRAFT_VOLUME = 1.0
@@ -742,6 +744,8 @@ def avito_skip(product: Products, oils_enabled: bool = False) -> bool:
     if SERVICE in product.name:
         return True
     if product.availability == ON_REQUEST:
+        return True
+    if product.id_in_1c in AVITO_EXCLUDED_IDS:
         return True
     if not oils_enabled:
         return product.name.startswith(AVITO_OIL_PREFIXES)
