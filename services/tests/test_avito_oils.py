@@ -12,6 +12,8 @@ from services.avito import load_avito_values
 from services.avito import AVITO_ASTM_FILE
 from services.avito import load_astm_rules
 from services.avito import find_astm
+from services.avito import AVITO_API_FILE
+from services.avito import AVITO_SAE_MOTOR_FILE
 
 
 def test_normalize_oil_number():
@@ -96,3 +98,17 @@ def test_find_astm_real_numbers():
     assert find_astm("C122CL005A4X", rules) == ["D3306"]
     assert find_astm("РосДот - 4", rules) == []
     assert find_astm(None, rules) == []
+
+
+def test_oil_specs_api_values_in_avito_dictionary():
+    allowed = load_avito_values(AVITO_API_FILE, "API")
+    assert len(allowed) == 53
+    for spec in load_oil_specs(AVITO_OILS_SPECS_FILE).values():
+        for value in spec.api:
+            assert value in allowed
+
+
+def test_avito_sae_motor_dictionary():
+    allowed = load_avito_values(AVITO_SAE_MOTOR_FILE, "SAE")
+    assert len(allowed) == 42
+    assert {"0W-20", "5W-30", "5W-40"} <= allowed
