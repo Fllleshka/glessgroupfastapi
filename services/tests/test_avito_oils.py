@@ -5,6 +5,10 @@ from services.avito import OilSpec
 from services.avito import normalize_oil_number
 from services.avito import load_oil_specs
 from services.avito import find_oil_spec
+from services.avito import AVITO_ATF_FILE
+from services.avito import load_atf_rules
+from services.avito import find_atf
+from services.avito import load_avito_values
 
 
 def test_normalize_oil_number():
@@ -40,10 +44,30 @@ def test_find_oil_spec_not_found():
 
 def test_find_oil_spec_longest_key(tmp_path):
     path = tmp_path / "specs.json"
-    path.write_text(json.dumps({
+    path.write_text(json.dumps({"by_number": {
         "ZEPRO TOURING": {"name": "Короткий", "api": ["SN"], "acea": []},
         "ZEPRO TOURING PRO": {"name": "Длинный", "api": ["SN/CF"], "acea": []},
-    }), encoding="utf-8")
+    }, "atf_by_name": {}}), encoding="utf-8")
     specs = load_oil_specs(path)
     assert find_oil_spec("ZEPRO TOURING PRO 0W30", specs).name == "Длинный"
     assert find_oil_spec("ZEPRO TOURING 5W30", specs).name == "Короткий"
+
+
+
+def test_atf_rules_values_in_avito_dictionary():
+    allowed = load_avito_values(AVITO_ATF_FILE, "ATF")
+    assert len(allowed) == 63
+    rules = load_atf_rules(AVITO_OILS_SPECS_FILE)
+    for values in rules.values():
+        for value in values:
+            assert value in allowed
+
+
+def test_find_atf_real_names():
+    rules = load_atf_rules(AVITO_OILS_SPECS_FILE)
+    assert find_atf("Масло для АКПП, 1л, SKYACTIV", rules) == ["ATF FZ"]
+    assert find_atf("Масло для АКПП, 4л, ATF-FZ, SKYACTIV", rules) == ["ATF FZ"]
+    assert find_atf("Масло для АКПП, 1л, (TOYOTA ATF T-IV), пластик, для CX-7", rules) == ["Type T-IV"]
+    assert find_atf("Масло для АКПП, (M3/M5/F1), 200л, литрами на розлив, (ПИФ)", rules) == ["ATF M-III", "ATF M-V", "ATF F-1"]
+    assert find_atf("Масло трансмиссионное, гипоидное, 1л, GL-5, для заднего редуктора, раздатки", rules) == []
+    assert find_atf(None, rules) == []

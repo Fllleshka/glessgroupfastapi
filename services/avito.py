@@ -21,6 +21,7 @@ AVITO_FILE = "avitooutputinstock.xml"
 AVITO_TOFIX_FILE = "avitooutputinstock_tofix.xlsx"
 AVITO_BRANDS_FILE = Path(__file__).resolve().parent / "data" / "avito_brands.xml"
 AVITO_OILS_SPECS_FILE = Path(__file__).resolve().parent / "data" / "avito_oils_specs.json"
+AVITO_ATF_FILE = Path(__file__).resolve().parent / "data" / "avito_atf.xml"
 
 # Постоянные поля объявления (как в рабочем прайсе)
 AVITO_AD_STATUS = "Free"
@@ -269,7 +270,7 @@ def normalize_oil_number(number: str | None) -> str:
 # Функция загрузки справочника спецификаций масел
 def load_oil_specs(path: Path) -> dict[str, OilSpec]:
     with open(path, encoding="utf-8") as file:
-        data = json.load(file)
+        data = json.load(file)["by_number"]
     return_dict = {}
     for key, value in data.items():
         return_dict[normalize_oil_number(key)] = OilSpec(value["name"], list(value["api"]), list(value["acea"]))
@@ -282,6 +283,29 @@ def find_oil_spec(number: str | None, specs: dict[str, OilSpec]) -> OilSpec | No
     if not found:
         return None
     return specs[max(found, key=len)]
+
+# Функция загрузки правил ATF: признак в названии -> стандарты ATF
+def load_atf_rules(path: Path) -> dict[str, list[str]]:
+    with open(path, encoding="utf-8") as file:
+        data = json.load(file)["atf_by_name"]
+    return {key.upper(): list(value) for key, value in data.items()}
+
+# Стандарты ATF по названию: все совпавшие правила, без повторов, в порядке справочника
+def find_atf(name: str | None, rules: dict[str, list[str]]) -> list[str]:
+    if name is None:
+        return []
+    upper_name = name.upper()
+    result = []
+    for key, values in rules.items():
+        if key in upper_name:
+            for value in values:
+                if value not in result:
+                    result.append(value)
+    return result
+
+# Функция загрузки справочника значений Авито (ATF, API, ACEA, SAE): <...Values><Тег>значение</Тег>
+def load_avito_values(path: Path, tag: str) -> set[str]:
+    return {elem.text for elem in ET.parse(path).findall(tag)}
 
 # Функция обработки производителя для прайс-листа
 def avito_brand(producer: str | None, brands: dict[str, str]) -> str:
