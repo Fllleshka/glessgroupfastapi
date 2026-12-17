@@ -1,0 +1,49 @@
+import json
+
+from services.avito import AVITO_OILS_SPECS_FILE
+from services.avito import OilSpec
+from services.avito import normalize_oil_number
+from services.avito import load_oil_specs
+from services.avito import find_oil_spec
+
+
+def test_normalize_oil_number():
+    assert normalize_oil_number("ZEPRO Euro spec 5W-40  SN/CF") == "ZEPRO EURO SPEC 5W40 SN/CF"
+    assert normalize_oil_number(None) == ""
+
+
+def test_load_oil_specs_real_file():
+    specs = load_oil_specs(AVITO_OILS_SPECS_FILE)
+    assert specs["ZEPRO TOURING 5W30"] == OilSpec("Idemitsu Zepro Touring 5W-30", ["SN"], [])
+    assert specs["ZEPRO DIESEL DL1 5W30"] == OilSpec("Idemitsu Zepro Diesel DL-1 5W-30", [], ["C2"])
+    for spec in specs.values():
+        assert spec.api or spec.acea
+
+
+def test_find_oil_spec_real_numbers():
+    specs = load_oil_specs(AVITO_OILS_SPECS_FILE)
+    assert find_oil_spec("ZEPRO Touring 5W30", specs).api == ["SN"]
+    assert find_oil_spec("ZEPRO TOURING 5W30 42510010", specs).api == ["SN"]
+    assert find_oil_spec("ZEPRO TOURING 5W30 42510040", specs).api == ["SN"]
+    assert find_oil_spec("ZEPRO EURO SPEC 5W40 18490010", specs) == OilSpec("Idemitsu Zepro Euro Spec 5W-40", ["SN/CF"], ["A3/B4"])
+    assert find_oil_spec("ZEPRO Euro spec 5W40 SN/CF F-S", specs).acea == ["A3/B4"]
+    assert find_oil_spec("ZEPRO DIESEL DL1 5W30 21560040", specs).acea == ["C2"]
+    assert find_oil_spec("3708 Top Tec 4200 5W-30", specs) == OilSpec("Liqui Moly Top Tec 4200 5W-30", ["SP"], ["C3"])
+
+
+def test_find_oil_spec_not_found():
+    specs = load_oil_specs(AVITO_OILS_SPECS_FILE)
+    assert find_oil_spec("ECO MEDALIST 0W20 SN/GF-5", specs) is None
+    assert find_oil_spec("ZEPRO TOURING 0W20", specs) is None
+    assert find_oil_spec(None, specs) is None
+
+
+def test_find_oil_spec_longest_key(tmp_path):
+    path = tmp_path / "specs.json"
+    path.write_text(json.dumps({
+        "ZEPRO TOURING": {"name": "Короткий", "api": ["SN"], "acea": []},
+        "ZEPRO TOURING PRO": {"name": "Длинный", "api": ["SN/CF"], "acea": []},
+    }), encoding="utf-8")
+    specs = load_oil_specs(path)
+    assert find_oil_spec("ZEPRO TOURING PRO 0W30", specs).name == "Длинный"
+    assert find_oil_spec("ZEPRO TOURING 5W30", specs).name == "Короткий"

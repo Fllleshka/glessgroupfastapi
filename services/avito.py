@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import re
@@ -19,6 +20,7 @@ from services.pricelists import SERVICE, ON_REQUEST
 AVITO_FILE = "avitooutputinstock.xml"
 AVITO_TOFIX_FILE = "avitooutputinstock_tofix.xlsx"
 AVITO_BRANDS_FILE = Path(__file__).resolve().parent / "data" / "avito_brands.xml"
+AVITO_OILS_SPECS_FILE = Path(__file__).resolve().parent / "data" / "avito_oils_specs.json"
 
 # Постоянные поля объявления (как в рабочем прайсе)
 AVITO_AD_STATUS = "Free"
@@ -250,6 +252,36 @@ def load_avito_brands(path: Path) -> dict[str, str]:
     for elem in file:
         return_dict[normalize_brand(elem.text)] = elem.text
     return return_dict
+
+# Спецификации масла из справочника
+class OilSpec(NamedTuple):
+    name: str
+    api: list[str]
+    acea: list[str]
+
+# Нормализация номера масла для поиска в справочнике: верхний регистр, без дефисов и лишних пробелов
+def normalize_oil_number(number: str | None) -> str:
+    if number is None:
+        return ""
+    number = number.upper().replace("-", "")
+    return " ".join(number.split())
+
+# Функция загрузки справочника спецификаций масел
+def load_oil_specs(path: Path) -> dict[str, OilSpec]:
+    with open(path, encoding="utf-8") as file:
+        data = json.load(file)
+    return_dict = {}
+    for key, value in data.items():
+        return_dict[normalize_oil_number(key)] = OilSpec(value["name"], list(value["api"]), list(value["acea"]))
+    return return_dict
+
+# Поиск масла в справочнике по номеру: побеждает самый длинный совпавший ключ
+def find_oil_spec(number: str | None, specs: dict[str, OilSpec]) -> OilSpec | None:
+    normalized_number = normalize_oil_number(number)
+    found = [key for key in specs if key and key in normalized_number]
+    if not found:
+        return None
+    return specs[max(found, key=len)]
 
 # Функция обработки производителя для прайс-листа
 def avito_brand(producer: str | None, brands: dict[str, str]) -> str:
