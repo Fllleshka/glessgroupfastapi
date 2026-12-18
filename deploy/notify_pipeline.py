@@ -84,6 +84,27 @@ def coverage_line(env: dict, minimum: int | None) -> str:
     return f"📊 Покрытие — {text}"
 
 
+
+# Проверки кода до деплоя: ключ переменной с результатом job → (значок, название этапа)
+CHECKS = (("LINT_RESULT", "🔎", "Линтер ruff"), ("PSLINT_RESULT", "🧩", "Проверка PowerShell"))
+CHECK_STATES = {"success": "✅", "failure": "❌ есть замечания", "cancelled": "⚪ отменена",
+                "skipped": "⏭ не запускалась"}
+
+
+# Строка одной проверки. success — весь пайплайн зелёный: тогда «без замечаний» без значка.
+# Результата в окружении нет (старый deploy.yml) → "" — строка не выводится
+def check_line(env: dict, key: str, icon: str, title: str, success: bool) -> str:
+    result = env.get(key)
+    if not result:
+        return ""
+    if success:
+        return f"{icon} {title} — без замечаний"
+    return f"{icon} {title} — {CHECK_STATES.get(result, '❌')}"
+
+
+def check_lines(env: dict, success: bool) -> list[str]:
+    return [check_line(env, key, icon, title, success) for key, icon, title in CHECKS]
+
 def deploy_line(env: dict, success: bool) -> str:
     result, outcome = env.get("DEPLOY_RESULT"), env.get("DEPLOY_OUTCOME")
     previous = (env.get("DEPLOY_PREVIOUS") or "")[:7]
@@ -116,13 +137,16 @@ def pipeline_message(env: dict, version: str | None, subject: str, moment: datet
     if success:
         head = f"Версия {version} · {sha}" if version else sha
         lines = ["✅ glessapi: деплой выполнен", head, subject]
-        lines += [tests_line(env, True), coverage_line(env, coverage_min), deploy_line(env, True), stamp]
+        lines += [tests_line(env, True), coverage_line(env, coverage_min), *check_lines(env, True),
+                  deploy_line(env, True), stamp]
         return "\n".join(line for line in lines if line)
-    cancelled = "cancelled" in (env.get("TEST_RESULT"), env.get("DEPLOY_RESULT"))
-    failed = "failure" in (env.get("TEST_RESULT"), env.get("DEPLOY_RESULT"))
+    results = [env.get(key) for key in ("TEST_RESULT", "DEPLOY_RESULT", *(key for key, _, _ in CHECKS))]
+    cancelled = "cancelled" in results
+    failed = "failure" in results
     header = "⚪ glessapi: деплой отменён" if cancelled and not failed else "❌ glessapi: деплой НЕ выполнен"
     lines = [header, f"{sha} · {short(subject)}" if subject else sha,
-             tests_line(env, False), coverage_line(env, coverage_min), deploy_line(env, False),
+             tests_line(env, False), coverage_line(env, coverage_min), *check_lines(env, False),
+             deploy_line(env, False),
              env.get("RUN_URL", ""), stamp]
     return "\n".join(line for line in lines if line)
 

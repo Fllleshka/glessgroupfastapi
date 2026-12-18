@@ -57,6 +57,58 @@ def test_message_success_with_coverage():
                           "🚀 Деплой — /health ответил (40 с)"]
 
 
+
+# Все проверки зелёные: этапы по порядку — тесты, покрытие, ruff, PowerShell, деплой
+def test_message_success_with_checks():
+    env = {**BASE, "TEST_RESULT": "success", "TEST_SUMMARY": "448 passed in 5s", "TEST_SECONDS": "65",
+           "TEST_COVERAGE": "93", "LINT_RESULT": "success", "PSLINT_RESULT": "success",
+           "DEPLOY_RESULT": "success", "DEPLOY_OUTCOME": "ok", "DEPLOY_SECONDS": "40"}
+
+    lines = notify.pipeline_message(env, "2.1.4", SUBJECT, MOMENT, 90).splitlines()
+
+    assert lines[3:8] == ["🧪 Тесты — 448 пройдено (1 мин 5 с)",
+                          "📊 Покрытие — 93% (минимум 90%)",
+                          "🔎 Линтер ruff — без замечаний",
+                          "🧩 Проверка PowerShell — без замечаний",
+                          "🚀 Деплой — /health ответил (40 с)"]
+
+
+# Линтер нашёл замечания — деплой пропущен, карточка «НЕ выполнен» с причиной
+def test_message_lint_failed():
+    env = {**BASE, "TEST_RESULT": "success", "TEST_SUMMARY": "448 passed in 5s", "TEST_SECONDS": "65",
+           "LINT_RESULT": "failure", "PSLINT_RESULT": "success", "DEPLOY_RESULT": "skipped"}
+
+    lines = notify.pipeline_message(env, "2.1.4", "Короткое", MOMENT).splitlines()
+
+    assert lines[:5] == ["❌ glessapi: деплой НЕ выполнен", "efc2cae · Короткое",
+                         "🧪 Тесты — ✅ 448 пройдено (1 мин 5 с)",
+                         "🔎 Линтер ruff — ❌ есть замечания",
+                         "🧩 Проверка PowerShell — ✅"]
+    assert lines[5] == "🚀 Деплой — ⏭ не запускался"
+
+
+# Отменили только проверку PowerShell (новый пуш) — «отменён», а не «НЕ выполнен»
+def test_message_check_cancelled():
+    env = {**BASE, "TEST_RESULT": "success", "LINT_RESULT": "success", "PSLINT_RESULT": "cancelled",
+           "DEPLOY_RESULT": "skipped"}
+    lines = notify.pipeline_message(env, None, SUBJECT, MOMENT).splitlines()
+    assert lines[0] == "⚪ glessapi: деплой отменён"
+    assert "🧩 Проверка PowerShell — ⚪ отменена" in lines
+
+
+@pytest.mark.parametrize("result, success, expected", [
+    ("success", True, "🔎 Линтер ruff — без замечаний"),
+    ("success", False, "🔎 Линтер ruff — ✅"),
+    ("failure", False, "🔎 Линтер ruff — ❌ есть замечания"),
+    ("cancelled", False, "🔎 Линтер ruff — ⚪ отменена"),
+    ("skipped", False, "🔎 Линтер ruff — ⏭ не запускалась"),
+    ("непонятно", False, "🔎 Линтер ruff — ❌"),
+    ("", False, ""),
+    (None, True, ""),
+])
+def test_check_line(result, success, expected):
+    assert notify.check_line({"LINT_RESULT": result}, "LINT_RESULT", "🔎", "Линтер ruff", success) == expected
+
 @pytest.mark.parametrize("coverage, minimum, expected", [
     ("93", 90, "📊 Покрытие — 93% (минимум 90%)"),
     ("90", 90, "📊 Покрытие — 90% (минимум 90%)"),

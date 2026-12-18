@@ -110,7 +110,7 @@ jobs:
 
   notify:
     name: Уведомление в Telegram
-    needs: [test, deploy]
+    needs: [test, lint, pslint, deploy]
     if: always()
     runs-on: [self-hosted, windows, glessapi]
     timeout-minutes: 5
@@ -124,6 +124,8 @@ jobs:
           TEST_SUMMARY: ${{ needs.test.outputs.summary }}
           TEST_COVERAGE: ${{ needs.test.outputs.coverage }}
           TEST_SECONDS: ${{ needs.test.outputs.seconds }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          PSLINT_RESULT: ${{ needs.pslint.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           DEPLOY_OUTCOME: ${{ needs.deploy.outputs.result }}
           DEPLOY_DETAIL: ${{ needs.deploy.outputs.detail }}
