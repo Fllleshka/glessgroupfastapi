@@ -6,7 +6,7 @@ fastapi==0.116.1
 uvicorn==0.35.0
 pydantic==2.11.7
 python-dotenv==1.2.2
-requests==2.32.5
+requests==2.33.0
 # SOCKS-прокси для requests (уведомления в Telegram через mihomo)
 PySocks==1.7.1
 pydantic-settings==2.16.3
@@ -18,9 +18,9 @@ SQLAlchemy==2.0.43
 # Call-центр: чтение графика из защищённого паролем Excel (services/schedule.py)
 openpyxl==3.1.5
 msoffcrypto-tool==6.0.0
-# Закреплено: для cryptography 50.x нет готовой сборки под macOS Intel,
+# Закреплено на 49.x: для cryptography 50.x нет готовой сборки под macOS Intel,
 # pip пытается собрать её из исходников и падает
-cryptography==48.0.1
+cryptography==49.0.0
 
 # Учёт загрузки фото в Google Sheets (services/photo_stats.py)
 gspread==6.2.1
@@ -28,4 +28,4 @@ gspread==6.2.1
 pywin32; sys_platform == "win32"
 
 # Фото товаров: подготовка изображений (services/photos.py)
-pillow==11.3.0
+pillow==13.0.0
