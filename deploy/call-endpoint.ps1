@@ -25,7 +25,7 @@ $logName = ($Path.Trim('/') -replace '[^\w]+', '_') + '.log'
 $logFile = Join-Path $LogDir $logName
 if (-not $Name) { $Name = $Path }
 
-function Write-Log([string]$Text) {
+function Write-Journal([string]$Text) {
     Add-Content -Path $logFile -Encoding UTF8 -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $Text"
 }
 
@@ -72,7 +72,7 @@ function Send-Failure([string]$Reason) {
         $token = $config['TELEGRAMBOTKEY']
         $chat = $config['ADMINTELEGRAMID']
         if (-not $token -or -not $chat) {
-            Write-Log 'уведомление не отправлено: в .env нет TELEGRAMBOTKEY или ADMINTELEGRAMID'
+            Write-Journal 'уведомление не отправлено: в .env нет TELEGRAMBOTKEY или ADMINTELEGRAMID'
             return
         }
         $text = "❌ Задача «$Name» не выполнена: сервис не отвечал ($Attempts $(Get-AttemptsWord $Attempts))`n" +
@@ -85,10 +85,10 @@ function Send-Failure([string]$Reason) {
         if ($config['TELEGRAMPROXY']) { $curlArgs += @('-x', $config['TELEGRAMPROXY']) }
         $code = & curl.exe @curlArgs "https://api.telegram.org/bot$token/sendMessage"
         Remove-Item $jsonFile.FullName -Force
-        Write-Log "уведомление о сбое отправлено: HTTP $code"
+        Write-Journal "уведомление о сбое отправлено: HTTP $code"
     }
     catch {
-        Write-Log "уведомление не отправлено: $($_.Exception.GetType().Name)"
+        Write-Journal "уведомление не отправлено: $($_.Exception.GetType().Name)"
     }
 }
 
@@ -96,7 +96,7 @@ for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
     $result = Invoke-Endpoint
     $note = if ($Attempts -gt 1) { " [попытка $attempt из $Attempts]" } else { '' }
     $curlError = if ($result.Error) { "`r`ncurl: $($result.Error)" } else { '' }
-    Write-Log "POST $Path -> HTTP $($result.Code) (curl exit $($result.Exit))$note$curlError`r`n$($result.Body)`r`n"
+    Write-Journal "POST $Path -> HTTP $($result.Code) (curl exit $($result.Exit))$note$curlError`r`n$($result.Body)`r`n"
 
     $unanswered = $result.Exit -ne 0 -or $result.Code -eq '000' -or $result.Code -eq '503'
     if (-not $unanswered) {
