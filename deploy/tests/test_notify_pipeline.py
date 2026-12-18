@@ -109,6 +109,36 @@ def test_message_check_cancelled():
 def test_check_line(result, success, expected):
     assert notify.check_line({"LINT_RESULT": result}, "LINT_RESULT", "🔎", "Линтер ruff", success) == expected
 
+
+@pytest.mark.parametrize("result, vulns, packages, expected", [
+    ("success", "0", "", "🛡 Уязвимости — не найдены"),
+    ("success", "3", "requests, jinja2", "🛡 Уязвимости — ⚠️ найдено 3: requests, jinja2"),
+    ("success", "1", "", "🛡 Уязвимости — ⚠️ найдено 1"),
+    ("success", "error", "", "🛡 Уязвимости — ⚠️ проверка не выполнилась"),
+    ("success", "", "", "🛡 Уязвимости — ⚠️ проверка не выполнилась"),
+    ("failure", "", "", "🛡 Уязвимости — ⚠️ проверка не выполнилась"),
+    ("cancelled", "", "", "🛡 Уязвимости — ⚪ проверка отменена"),
+    ("skipped", "", "", "🛡 Уязвимости — ⏭ не запускалась"),
+    ("", "", "", ""),
+    (None, "0", "", ""),
+])
+def test_audit_line(result, vulns, packages, expected):
+    env = {"AUDIT_RESULT": result, "AUDIT_VULNS": vulns, "AUDIT_PACKAGES": packages}
+    assert notify.audit_line(env) == expected
+
+
+# Уязвимости не мешают деплою: карточка «выполнен», строка перед деплоем
+def test_message_success_with_vulns():
+    env = {**BASE, "TEST_RESULT": "success", "TEST_SUMMARY": "448 passed in 5s", "TEST_SECONDS": "65",
+           "LINT_RESULT": "success", "PSLINT_RESULT": "success",
+           "AUDIT_RESULT": "success", "AUDIT_VULNS": "2", "AUDIT_PACKAGES": "requests",
+           "DEPLOY_RESULT": "success", "DEPLOY_OUTCOME": "ok", "DEPLOY_SECONDS": "40"}
+
+    lines = notify.pipeline_message(env, "2.1.4", SUBJECT, MOMENT).splitlines()
+
+    assert lines[0] == "✅ glessapi: деплой выполнен"
+    assert lines[-3:-1] == ["🛡 Уязвимости — ⚠️ найдено 2: requests", "🚀 Деплой — /health ответил (40 с)"]
+
 @pytest.mark.parametrize("coverage, minimum, expected", [
     ("93", 90, "📊 Покрытие — 93% (минимум 90%)"),
     ("90", 90, "📊 Покрытие — 90% (минимум 90%)"),

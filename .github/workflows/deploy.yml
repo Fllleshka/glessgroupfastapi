@@ -86,6 +86,27 @@ jobs:
           }
           Write-Output 'Замечаний нет'
 
+  # Уязвимости зависимостей: деплой не ждёт этот job и не останавливается из-за него,
+  # итог — строка «🛡 Уязвимости» в уведомлении
+  audit:
+    name: Уязвимости зависимостей
+    runs-on: ubuntu-latest
+    outputs:
+      vulns: ${{ steps.audit.outputs.vulns }}
+      packages: ${{ steps.audit.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: pip install pip-audit==2.10.1
+      - name: pip-audit
+        id: audit
+        run: |
+          # pip-audit завершается с кодом 1, если нашёл уязвимости, — итог считает audit_summary.py
+          pip-audit -r requirements.txt --format json --output audit.json --progress-spinner off || true
+          python deploy/audit_summary.py audit.json
+
   deploy:
     name: Обновление API на IIS
     needs: [test, lint, pslint]
@@ -110,7 +131,7 @@ jobs:
 
   notify:
     name: Уведомление в Telegram
-    needs: [test, lint, pslint, deploy]
+    needs: [test, lint, pslint, audit, deploy]
     if: always()
     runs-on: [self-hosted, windows, glessapi]
     timeout-minutes: 5
@@ -126,6 +147,9 @@ jobs:
           TEST_SECONDS: ${{ needs.test.outputs.seconds }}
           LINT_RESULT: ${{ needs.lint.result }}
           PSLINT_RESULT: ${{ needs.pslint.result }}
+          AUDIT_RESULT: ${{ needs.audit.result }}
+          AUDIT_VULNS: ${{ needs.audit.outputs.vulns }}
+          AUDIT_PACKAGES: ${{ needs.audit.outputs.packages }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           DEPLOY_OUTCOME: ${{ needs.deploy.outputs.result }}
           DEPLOY_DETAIL: ${{ needs.deploy.outputs.detail }}
