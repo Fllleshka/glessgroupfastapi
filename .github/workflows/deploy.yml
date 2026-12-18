@@ -64,9 +64,31 @@ jobs:
       - run: pip install ruff==0.17.7
       - run: ruff check . --output-format github
 
+  pslint:
+    name: Проверка PowerShell
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Установка PSScriptAnalyzer
+        shell: pwsh
+        run: Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+      - name: Проверка deploy/*.ps1
+        shell: pwsh
+        run: |
+          $result = Invoke-ScriptAnalyzer -Path deploy -Settings deploy/PSScriptAnalyzerSettings.psd1
+          if ($result) {
+              $result | Format-Table ScriptName, Line, RuleName, Severity, Message -AutoSize -Wrap
+              # Аннотации в коде коммита на странице запуска
+              foreach ($r in $result) {
+                  Write-Output "::error file=deploy/$($r.ScriptName),line=$($r.Line)::$($r.RuleName): $($r.Message)"
+              }
+              exit 1
+          }
+          Write-Output 'Замечаний нет'
+
   deploy:
     name: Обновление API на IIS
-    needs: [test, lint]
+    needs: [test, lint, pslint]
     runs-on: [self-hosted, windows, glessapi]
     environment:
       name: production
