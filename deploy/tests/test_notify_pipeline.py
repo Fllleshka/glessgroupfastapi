@@ -44,6 +44,49 @@ def test_message_success():
         "14.12.2026 18:20")
 
 
+
+# Строка покрытия в той же карточке: сразу после тестов, с порогом из .coveragerc
+def test_message_success_with_coverage():
+    env = {**BASE, "TEST_RESULT": "success", "TEST_SUMMARY": "448 passed in 5s", "TEST_SECONDS": "65",
+           "TEST_COVERAGE": "93", "DEPLOY_RESULT": "success", "DEPLOY_OUTCOME": "ok", "DEPLOY_SECONDS": "40"}
+
+    lines = notify.pipeline_message(env, "2.1.4", SUBJECT, MOMENT, 90).splitlines()
+
+    assert lines[3:6] == ["🧪 Тесты — 448 пройдено (1 мин 5 с)",
+                          "📊 Покрытие — 93% (минимум 90%)",
+                          "🚀 Деплой — /health ответил (40 с)"]
+
+
+@pytest.mark.parametrize("coverage, minimum, expected", [
+    ("93", 90, "📊 Покрытие — 93% (минимум 90%)"),
+    ("90", 90, "📊 Покрытие — 90% (минимум 90%)"),
+    ("88", 90, "📊 Покрытие — ❌ 88% (минимум 90%)"),
+    ("93", None, "📊 Покрытие — 93%"),
+    (" 91 ", 90, "📊 Покрытие — 91% (минимум 90%)"),
+    ("", 90, ""),
+    (None, 90, ""),
+    ("abc", 90, ""),
+])
+def test_coverage_line(coverage, minimum, expected):
+    assert notify.coverage_line({"TEST_COVERAGE": coverage}, minimum) == expected
+
+
+@pytest.mark.parametrize("content, expected", [
+    ("[report]\nskip_empty = true\nfail_under = 90\n", 90),
+    ("[report]\nfail_under = 90.5\n", 90),
+    ("[report]\nskip_empty = true\n", None),
+    ("[run]\nsource = .\n", None),
+    ("[report]\nfail_under = abc\n", None),
+])
+def test_coverage_minimum(tmp_path, content, expected):
+    path = tmp_path / ".coveragerc"
+    path.write_text(content, encoding="utf-8")
+    assert notify.coverage_minimum(path) == expected
+
+
+def test_coverage_minimum_no_file(tmp_path):
+    assert notify.coverage_minimum(tmp_path / "nope.cfg") is None
+
 def test_message_rollback():
     env = {**BASE, "TEST_RESULT": "success", "TEST_SUMMARY": "437 passed in 5s", "TEST_SECONDS": "70",
            "DEPLOY_RESULT": "failure", "DEPLOY_OUTCOME": "rollback", "DEPLOY_PREVIOUS": "4be4300abcdef"}
