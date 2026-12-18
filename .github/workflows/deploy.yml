@@ -31,6 +31,7 @@ jobs:
     outputs:
       summary: ${{ steps.pytest.outputs.summary }}
       seconds: ${{ steps.pytest.outputs.seconds }}
+      coverage: ${{ steps.pytest.outputs.coverage }}
     steps:
       - name: Время начала
         run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
@@ -45,10 +46,11 @@ jobs:
         id: pytest
         run: |
           set +e
-          python -m pytest routers/tests services/tests database/tests deploy/tests -q | tee pytest.log
+          python -m pytest routers/tests services/tests database/tests deploy/tests -q --cov --cov-report=term-missing:skip-covered | tee pytest.log
           status=${PIPESTATUS[0]}
           echo "summary=$(tail -n 1 pytest.log)" >> "$GITHUB_OUTPUT"
           echo "seconds=$(( $(date +%s) - STARTED ))" >> "$GITHUB_OUTPUT"
+          echo "coverage=$(python -m coverage report --format=total)" >> "$GITHUB_OUTPUT"
           exit $status
 
   lint:

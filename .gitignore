@@ -47,3 +47,6 @@ databasedata/keyforgooglesheets.json
 
 # Служебные файлы ruff
 .ruff_cache/
+
+# Служебные файлы coverage
+.coverage

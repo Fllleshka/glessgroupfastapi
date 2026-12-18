@@ -1,0 +1,9 @@
+[run]
+source = .
+omit =
+    */tests/*
+    .venv/*
+    dates.py
+
+[report]
+skip_empty = true
