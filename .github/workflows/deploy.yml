@@ -100,6 +100,7 @@ jobs:
           PYTHONIOENCODING: utf-8
           TEST_RESULT: ${{ needs.test.result }}
           TEST_SUMMARY: ${{ needs.test.outputs.summary }}
+          TEST_COVERAGE: ${{ needs.test.outputs.coverage }}
           TEST_SECONDS: ${{ needs.test.outputs.seconds }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           DEPLOY_OUTCOME: ${{ needs.deploy.outputs.result }}

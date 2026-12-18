@@ -5,6 +5,7 @@
 из .env приложения: ADMINTELEGRAMID (рабочий аккаунт) и USER_FLEISNER_TELEGRAMID (личный).
 Telegram — через прокси TELEGRAMPROXY (mihomo). Ошибка отправки не роняет пайплайн.
 """
+import configparser
 import os
 import re
 import subprocess
@@ -57,6 +58,32 @@ def tests_line(env: dict, success: bool) -> str:
     return f"🧪 Тесты — {icon} {counts}".rstrip()
 
 
+# Порог покрытия из .coveragerc ([report] fail_under) → 90; нет файла, раздела или числа → None
+def coverage_minimum(path: Path) -> int | None:
+    config = configparser.ConfigParser()
+    try:
+        config.read(path, encoding="utf-8")
+    except configparser.Error:
+        return None
+    value = config.get("report", "fail_under", fallback=None)
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+# «93» и 90 → «📊 Покрытие — 93% (минимум 90%)»; ниже порога → «📊 Покрытие — ❌ 88% (минимум 90%)»;
+# порога нет → «📊 Покрытие — 93%»; TEST_COVERAGE пусто или не число → ""
+def coverage_line(env: dict, minimum: int | None) -> str:
+    value = (env.get("TEST_COVERAGE") or "").strip()
+    if not value.isdigit():
+        return ""
+    text = f"{value}%" if minimum is None else f"{value}% (минимум {minimum}%)"
+    if minimum is not None and int(value) < minimum:
+        return f"📊 Покрытие — ❌ {text}"
+    return f"📊 Покрытие — {text}"
+
+
 def deploy_line(env: dict, success: bool) -> str:
     result, outcome = env.get("DEPLOY_RESULT"), env.get("DEPLOY_OUTCOME")
     previous = (env.get("DEPLOY_PREVIOUS") or "")[:7]
@@ -81,20 +108,22 @@ def deploy_line(env: dict, success: bool) -> str:
 
 
 # Сообщение о пайплайне (вариант Б: по этапам)
-def pipeline_message(env: dict, version: str | None, subject: str, moment: datetime) -> str:
+def pipeline_message(env: dict, version: str | None, subject: str, moment: datetime,
+                     coverage_min: int | None = None) -> str:
     sha = (env.get("COMMIT_SHA") or "")[:7]
     success = env.get("TEST_RESULT") == "success" and env.get("DEPLOY_RESULT") == "success"
     stamp = moment.strftime("%d.%m.%Y %H:%M")
     if success:
         head = f"Версия {version} · {sha}" if version else sha
         lines = ["✅ glessapi: деплой выполнен", head, subject]
-        lines += [tests_line(env, True), deploy_line(env, True), stamp]
+        lines += [tests_line(env, True), coverage_line(env, coverage_min), deploy_line(env, True), stamp]
         return "\n".join(line for line in lines if line)
     cancelled = "cancelled" in (env.get("TEST_RESULT"), env.get("DEPLOY_RESULT"))
     failed = "failure" in (env.get("TEST_RESULT"), env.get("DEPLOY_RESULT"))
     header = "⚪ glessapi: деплой отменён" if cancelled and not failed else "❌ glessapi: деплой НЕ выполнен"
     lines = [header, f"{sha} · {short(subject)}" if subject else sha,
-             tests_line(env, False), deploy_line(env, False), env.get("RUN_URL", ""), stamp]
+             tests_line(env, False), coverage_line(env, coverage_min), deploy_line(env, False),
+             env.get("RUN_URL", ""), stamp]
     return "\n".join(line for line in lines if line)
 
 
@@ -145,7 +174,8 @@ def send(token: str, chat_id: str, text: str, proxy: str | None) -> None:
 
 
 def main() -> int:
-    text = pipeline_message(dict(os.environ), app_version(Path("main.py")), commit_subject(), datetime.now())
+    text = pipeline_message(dict(os.environ), app_version(Path("main.py")), commit_subject(), datetime.now(),
+                            coverage_minimum(Path(".coveragerc")))
     try:
         config = read_env(ENV_FILE)
     except OSError as e:
