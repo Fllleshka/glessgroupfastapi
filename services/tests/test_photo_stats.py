@@ -242,6 +242,8 @@ def test_write_week():
     ("M2:T2", {"sheetId": 7, "startRowIndex": 1, "endRowIndex": 2, "startColumnIndex": 12, "endColumnIndex": 20}),
     ("M15:T15", {"sheetId": 7, "startRowIndex": 14, "endRowIndex": 15, "startColumnIndex": 12, "endColumnIndex": 20}),
     ("A1:AA1", {"sheetId": 7, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": 27}),
+    ("'Фотографии'!M2:T2", {"sheetId": 7, "startRowIndex": 1, "endRowIndex": 2, "startColumnIndex": 12,
+                            "endColumnIndex": 20}),
 ])
 def test_borders_request(a1_range, grid):
     request = photo_stats.borders_request(7, a1_range)["updateBorders"]
@@ -270,6 +272,19 @@ def test_write_week_with_current():
     assert sheet.updates == [[{"range": "M2:T2", "values": [["12.12–18.12.2026", 0, 0, 0, 0, 49, 0, 49]]},
                               {"range": "H2:H7", "values": [[0], [5], [0], [0], [0], [0]]},
                               {"range": "I2", "values": [["19.12.2026 02:00"]]}]]
+
+
+# gspread.batch_update дописывает в переданные словари имя листа — границы всё равно на M2:T2
+def test_write_week_gspread_renames_ranges():
+    class GspreadLikeSheet(FakeSheet):
+        def batch_update(self, data, value_input_option=None):
+            for item in data:
+                item["range"] = f"'Фотографии'!{item['range']}"
+            super().batch_update(data, value_input_option)
+
+    sheet = GspreadLikeSheet({"M:M": [["Дата обработки"]], "N1:T1": HEADER5})
+    assert write_week(WeekSummary(datetime(2026, 12, 5), datetime(2026, 12, 12)), lambda: sheet) is None
+    assert sheet.formats == [BORDERS]
 
 
 # Границы не легли — данные уже записаны, ошибкой это не считаем

@@ -309,9 +309,11 @@ BORDER_SIDES = ("top", "bottom", "left", "right", "innerVertical")
 
 # Запрос Sheets API «границы вокруг каждой ячейки диапазона» для одной строки: "M2:T2" → updateBorders.
 # Диапазон задаём номерами строк и колонок (с нуля, конец не включительно), а не A1-адресом:
-# gspread.batch_format спотыкается о кириллическое имя листа («IncorrectCellLabel: 'Фотографии'!M2»)
+# gspread.batch_format спотыкается о кириллическое имя листа («IncorrectCellLabel: 'Фотографии'!M2»).
+# Имя листа перед адресом («'Фотографии'!M2:T2») отбрасываем
 def borders_request(sheet_id: int, a1_range: str) -> dict:
-    first, last = a1_range.split(":")
+    # «'Фотографии'!M2:T2» → «M2:T2»: имя листа не нужно, лист задаётся sheet_id
+    first, last = a1_range.rsplit("!", 1)[-1].split(":")
     first_col, row = re.fullmatch(r"([A-Z]+)(\d+)", first).groups()
     last_col = re.fullmatch(r"([A-Z]+)\d+", last).group(1)
     grid = {"sheetId": sheet_id, "startRowIndex": int(row) - 1, "endRowIndex": int(row),
@@ -370,6 +372,8 @@ def write_week(summary: WeekSummary, opener: Callable | None = None, *,
         sheet = (opener or open_sheet)()
         values = read_ranges(sheet, WEEK_RANGES)
         updates = build_week_update(values, summary)
+        # Адрес строки берём до batch_update: gspread дописывает в словари имя листа («'Фотографии'!M2:T2»)
+        week_range = updates[0]["range"]
         if current is not None:
             updates += build_counters_update(values["G2:H7"], current, moment or datetime.now())
         sheet.batch_update(updates, value_input_option="USER_ENTERED")
@@ -378,7 +382,7 @@ def write_week(summary: WeekSummary, opener: Callable | None = None, *,
         logger.warning(f"Google Sheets (фото за неделю): не записано: {reason}")
         return reason
     try:
-        sheet.spreadsheet.batch_update({"requests": [borders_request(sheet.id, updates[0]["range"])]})
+        sheet.spreadsheet.batch_update({"requests": [borders_request(sheet.id, week_range)]})
     except Exception as e:
         logger.warning(f"Google Sheets (фото за неделю): границы строки недели не заданы: {error_text(e)}")
     return None
