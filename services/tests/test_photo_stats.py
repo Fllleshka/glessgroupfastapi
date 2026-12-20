@@ -41,6 +41,9 @@ class FakeSheet:
         self.values = values
         self.updates = []
         self.formats = []
+        # Лист в таблице: id листа и таблица с batch_update (границы)
+        self.id = 7
+        self.spreadsheet = SimpleNamespace(batch_update=self.formats.append)
 
     def batch_get(self, ranges):
         return [self.values.get(name, []) for name in ranges]
@@ -48,9 +51,6 @@ class FakeSheet:
     def batch_update(self, data, value_input_option=None):
         assert value_input_option == "USER_ENTERED"
         self.updates.append(data)
-
-    def batch_format(self, formats):
-        self.formats.append(formats)
 
 
 # ---------- Сотрудники ----------
@@ -221,8 +221,11 @@ def test_build_week_update():
     assert build_week_update({"M:M": labels, "N1:T1": HEADER5}, summary)[0]["range"] == "M3:T3"
 
 
-BORDERS = {"borders": {"top": {"style": "SOLID"}, "bottom": {"style": "SOLID"}, "left": {"style": "SOLID"},
-                       "right": {"style": "SOLID"}}}
+SOLID = {"style": "SOLID"}
+# Границы строки M2:T2 на листе с id 7: строка 2 → индекс 1, M → 12, T → 19 (конец 20, не включительно)
+BORDERS = {"requests": [{"updateBorders": {
+    "range": {"sheetId": 7, "startRowIndex": 1, "endRowIndex": 2, "startColumnIndex": 12, "endColumnIndex": 20},
+    "top": SOLID, "bottom": SOLID, "left": SOLID, "right": SOLID, "innerVertical": SOLID}}]}
 
 
 def test_write_week():
@@ -232,7 +235,19 @@ def test_write_week():
     assert write_week(summary, lambda: sheet) is None
     assert sheet.updates == [[{"range": "M2:T2", "values": [["05.12–11.12.2026", 0, 0, 0, 0, 0, 0, 0]]}]]
     # Строка недели обведена со всех сторон
-    assert sheet.formats == [[{"range": "M2:T2", "format": BORDERS}]]
+    assert sheet.formats == [BORDERS]
+
+
+@pytest.mark.parametrize("a1_range, grid", [
+    ("M2:T2", {"sheetId": 7, "startRowIndex": 1, "endRowIndex": 2, "startColumnIndex": 12, "endColumnIndex": 20}),
+    ("M15:T15", {"sheetId": 7, "startRowIndex": 14, "endRowIndex": 15, "startColumnIndex": 12, "endColumnIndex": 20}),
+    ("A1:AA1", {"sheetId": 7, "startRowIndex": 0, "endRowIndex": 1, "startColumnIndex": 0, "endColumnIndex": 27}),
+])
+def test_borders_request(a1_range, grid):
+    request = photo_stats.borders_request(7, a1_range)["updateBorders"]
+    assert request["range"] == grid
+    assert {side: request[side] for side in ("top", "bottom", "left", "right", "innerVertical")} == {
+        "top": SOLID, "bottom": SOLID, "left": SOLID, "right": SOLID, "innerVertical": SOLID}
 
 
 # Блок 2 после недели — фото текущей недели, а не накопленные; кто не в списке — в «Неопределено»
@@ -259,10 +274,10 @@ def test_write_week_with_current():
 
 # Границы не легли — данные уже записаны, ошибкой это не считаем
 def test_write_week_borders_error():
-    class NoFormatSheet(FakeSheet):
-        def batch_format(self, formats):
-            raise RuntimeError("quota")
+    def quota(body):
+        raise RuntimeError("quota")
 
-    sheet = NoFormatSheet({"M:M": [["Дата обработки"]], "N1:T1": HEADER5})
+    sheet = FakeSheet({"M:M": [["Дата обработки"]], "N1:T1": HEADER5})
+    sheet.spreadsheet = SimpleNamespace(batch_update=quota)
     assert write_week(WeekSummary(datetime(2026, 12, 5), datetime(2026, 12, 12)), lambda: sheet) is None
     assert len(sheet.updates) == 1

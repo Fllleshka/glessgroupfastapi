@@ -1,4 +1,5 @@
 import logging
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -301,8 +302,21 @@ def save_week(session: Session, summary: WeekSummary) -> None:
 
 
 WEEK_RANGES = ["M:M", "N1:T1", "G2:H7"]
-# Строка недели в блоке 5 — обычные границы со всех сторон у каждой ячейки
-WEEK_BORDERS = {"borders": {side: {"style": "SOLID"} for side in ("top", "bottom", "left", "right")}}
+# Строка недели в блоке 5 — обычные границы со всех сторон у каждой ячейки (и между ячейками)
+BORDER = {"style": "SOLID"}
+BORDER_SIDES = ("top", "bottom", "left", "right", "innerVertical")
+
+
+# Запрос Sheets API «границы вокруг каждой ячейки диапазона» для одной строки: "M2:T2" → updateBorders.
+# Диапазон задаём номерами строк и колонок (с нуля, конец не включительно), а не A1-адресом:
+# gspread.batch_format спотыкается о кириллическое имя листа («IncorrectCellLabel: 'Фотографии'!M2»)
+def borders_request(sheet_id: int, a1_range: str) -> dict:
+    first, last = a1_range.split(":")
+    first_col, row = re.fullmatch(r"([A-Z]+)(\d+)", first).groups()
+    last_col = re.fullmatch(r"([A-Z]+)\d+", last).group(1)
+    grid = {"sheetId": sheet_id, "startRowIndex": int(row) - 1, "endRowIndex": int(row),
+            "startColumnIndex": column_index(first_col) - 1, "endColumnIndex": column_index(last_col)}
+    return {"updateBorders": {"range": grid, **{side: BORDER for side in BORDER_SIDES}}}
 
 
 # Строка недели в блоке 5. values: "M:M" (подписи недель), "N1:T1" (шапка: сотрудники, «Неопределено»,
@@ -364,7 +378,7 @@ def write_week(summary: WeekSummary, opener: Callable | None = None, *,
         logger.warning(f"Google Sheets (фото за неделю): не записано: {reason}")
         return reason
     try:
-        sheet.batch_format([{"range": updates[0]["range"], "format": WEEK_BORDERS}])
+        sheet.spreadsheet.batch_update({"requests": [borders_request(sheet.id, updates[0]["range"])]})
     except Exception as e:
         logger.warning(f"Google Sheets (фото за неделю): границы строки недели не заданы: {error_text(e)}")
     return None

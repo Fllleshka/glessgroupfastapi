@@ -45,15 +45,14 @@ class FakeSheet:
         self.values = values or {}
         self.updates = []
         self.formats = []
+        self.id = 7
+        self.spreadsheet = SimpleNamespace(batch_update=self.formats.append)
 
     def batch_get(self, ranges):
         return [self.values.get(name, []) for name in ranges]
 
     def batch_update(self, data, value_input_option=None):
         self.updates.append(data)
-
-    def batch_format(self, formats):
-        self.formats.append(formats)
 
 
 # Папки 215 и 35 во временной папке; уведомления собираем в список
@@ -185,7 +184,7 @@ def test_weeklyphotos(client, folders):
     # Блок 2 — уже новая неделя: Киреев 4 (загрузка ровно в начале новой недели), остальные 0
     assert counters == {"range": "H2:H7", "values": [[0], [4], [0], [0], [0], [0]]}
     assert stamp["range"] == "I2"
-    assert folders.sheet.formats == [[{"range": "M2:T2", "format": photo_stats.WEEK_BORDERS}]]
+    assert folders.sheet.formats == [{"requests": [photo_stats.borders_request(7, "M2:T2")]}]
     assert folders.sent == [("weekly", (label, None))]
     with folders.db.products() as session:
         weeks = {week.person: week.photos for week in session.scalars(select(PhotoWeek))}
