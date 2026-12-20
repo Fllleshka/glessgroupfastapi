@@ -300,7 +300,9 @@ def save_week(session: Session, summary: WeekSummary) -> None:
     session.commit()
 
 
-WEEK_RANGES = ["M:M", "N1:T1"]
+WEEK_RANGES = ["M:M", "N1:T1", "G2:H7"]
+# Строка недели в блоке 5 — обычные границы со всех сторон у каждой ячейки
+WEEK_BORDERS = {"borders": {side: {"style": "SOLID"} for side in ("top", "bottom", "left", "right")}}
 
 
 # Строка недели в блоке 5. values: "M:M" (подписи недель), "N1:T1" (шапка: сотрудники, «Неопределено»,
@@ -328,14 +330,41 @@ def build_week_update(values: dict[str, list], summary: WeekSummary) -> list[dic
     return [{"range": f"M{row}:{last_column}{row}", "values": [[label, *row_values]]}]
 
 
-# Записать неделю в таблицу. Возвращает причину ошибки или None
-def write_week(summary: WeekSummary, opener: Callable | None = None) -> str | None:
+# Блок 2 после недельной сводки: счётчики — фото текущей недели (с субботы 00:00 до запуска), а не
+# накопленные с начала. Обнулять нельзя: разборы с 00:00 до запуска в 02:00 уже относятся к новой неделе.
+# block — прочитанный "G2:H7"; кого нет в списке (и ненайденные) — в «Неопределено»
+def build_counters_update(block: list, current: WeekSummary, moment: datetime) -> list[dict]:
+    names = [surname(cell(block, i)) for i in range(6)]
+    counters = [0] * 6
+    unknown_row = names.index(surname(UNKNOWN)) if surname(UNKNOWN) in names else None
+    for person, photos in current.people:
+        if surname(person) in names:
+            counters[names.index(surname(person))] += photos
+        elif unknown_row is not None:
+            counters[unknown_row] += photos
+    if unknown_row is not None:
+        counters[unknown_row] += current.unknown_photos
+    return [{"range": "H2:H7", "values": [[value] for value in counters]},
+            {"range": "I2", "values": [[time_text(moment, seconds=False)]]}]
+
+
+# Записать неделю в таблицу: строка недели (с границами) и, если передана текущая неделя, счётчики блока 2.
+# Возвращает причину ошибки или None. Границы не легли — только предупреждение в лог: данные уже записаны
+def write_week(summary: WeekSummary, opener: Callable | None = None, *,
+               current: WeekSummary | None = None, moment: datetime | None = None) -> str | None:
     try:
         sheet = (opener or open_sheet)()
-        sheet.batch_update(build_week_update(read_ranges(sheet, WEEK_RANGES), summary),
-                           value_input_option="USER_ENTERED")
+        values = read_ranges(sheet, WEEK_RANGES)
+        updates = build_week_update(values, summary)
+        if current is not None:
+            updates += build_counters_update(values["G2:H7"], current, moment or datetime.now())
+        sheet.batch_update(updates, value_input_option="USER_ENTERED")
     except Exception as e:
         reason = error_text(e)
         logger.warning(f"Google Sheets (фото за неделю): не записано: {reason}")
         return reason
+    try:
+        sheet.batch_format([{"range": updates[0]["range"], "format": WEEK_BORDERS}])
+    except Exception as e:
+        logger.warning(f"Google Sheets (фото за неделю): границы строки недели не заданы: {error_text(e)}")
     return None

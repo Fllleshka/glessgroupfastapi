@@ -10,7 +10,8 @@ from database.models import PhotoUpload, PhotoWeek
 from services import photo_stats
 from services.photo_stats import (normalize_sid, people_by_sid, surname, save_run, pending_runs, run_card_data,
                                   build_runs_update, sync_sheets, week_bounds, week_label, week_summary,
-                                  save_week, build_week_update, write_week, column_letter, to_int, Person,
+                                  save_week, build_week_update, build_counters_update, write_week, column_letter,
+                                  to_int, Person,
                                   WeekSummary, UnknownOwner)
 from services.photos import Upload
 
@@ -39,6 +40,7 @@ class FakeSheet:
     def __init__(self, values):
         self.values = values
         self.updates = []
+        self.formats = []
 
     def batch_get(self, ranges):
         return [self.values.get(name, []) for name in ranges]
@@ -46,6 +48,9 @@ class FakeSheet:
     def batch_update(self, data, value_input_option=None):
         assert value_input_option == "USER_ENTERED"
         self.updates.append(data)
+
+    def batch_format(self, formats):
+        self.formats.append(formats)
 
 
 # ---------- Сотрудники ----------
@@ -216,9 +221,48 @@ def test_build_week_update():
     assert build_week_update({"M:M": labels, "N1:T1": HEADER5}, summary)[0]["range"] == "M3:T3"
 
 
+BORDERS = {"borders": {"top": {"style": "SOLID"}, "bottom": {"style": "SOLID"}, "left": {"style": "SOLID"},
+                       "right": {"style": "SOLID"}}}
+
+
 def test_write_week():
     summary = WeekSummary(datetime(2026, 12, 5), datetime(2026, 12, 12))
     sheet = FakeSheet({"M:M": [["Дата обработки"]], "N1:T1": HEADER5})
 
     assert write_week(summary, lambda: sheet) is None
     assert sheet.updates == [[{"range": "M2:T2", "values": [["05.12–11.12.2026", 0, 0, 0, 0, 0, 0, 0]]}]]
+    # Строка недели обведена со всех сторон
+    assert sheet.formats == [[{"range": "M2:T2", "format": BORDERS}]]
+
+
+# Блок 2 после недели — фото текущей недели, а не накопленные; кто не в списке — в «Неопределено»
+def test_build_counters_update():
+    current = WeekSummary(datetime(2026, 12, 19), datetime(2026, 12, 19, 2, 0),
+                          people=[("Чикирев А.А.", 10), ("Пушкарь А.А.", 4), ("Секачев С.Ю.", 2)],
+                          unknown_photos=3, total=19)
+
+    assert build_counters_update(BLOCK2, current, datetime(2026, 12, 19, 2, 0, 7)) == [
+        {"range": "H2:H7", "values": [[0], [0], [4], [0], [10], [5]]},
+        {"range": "I2", "values": [["19.12.2026 02:00"]]}]
+
+
+def test_write_week_with_current():
+    summary = WeekSummary(datetime(2026, 12, 12), datetime(2026, 12, 19), people=[("Чикирев А.А.", 49)], total=49)
+    current = WeekSummary(datetime(2026, 12, 19), datetime(2026, 12, 19, 2, 0), people=[("Киреев В.В.", 5)], total=5)
+    sheet = FakeSheet({"M:M": [["Дата обработки"]], "N1:T1": HEADER5, "G2:H7": BLOCK2})
+
+    assert write_week(summary, lambda: sheet, current=current, moment=datetime(2026, 12, 19, 2, 0)) is None
+    assert sheet.updates == [[{"range": "M2:T2", "values": [["12.12–18.12.2026", 0, 0, 0, 0, 49, 0, 49]]},
+                              {"range": "H2:H7", "values": [[0], [5], [0], [0], [0], [0]]},
+                              {"range": "I2", "values": [["19.12.2026 02:00"]]}]]
+
+
+# Границы не легли — данные уже записаны, ошибкой это не считаем
+def test_write_week_borders_error():
+    class NoFormatSheet(FakeSheet):
+        def batch_format(self, formats):
+            raise RuntimeError("quota")
+
+    sheet = NoFormatSheet({"M:M": [["Дата обработки"]], "N1:T1": HEADER5})
+    assert write_week(WeekSummary(datetime(2026, 12, 5), datetime(2026, 12, 12)), lambda: sheet) is None
+    assert len(sheet.updates) == 1

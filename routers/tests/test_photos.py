@@ -44,12 +44,16 @@ class FakeSheet:
     def __init__(self, values=None):
         self.values = values or {}
         self.updates = []
+        self.formats = []
 
     def batch_get(self, ranges):
         return [self.values.get(name, []) for name in ranges]
 
     def batch_update(self, data, value_input_option=None):
         self.updates.append(data)
+
+    def batch_format(self, formats):
+        self.formats.append(formats)
 
 
 # Папки 215 и 35 во временной папке; уведомления собираем в список
@@ -176,7 +180,12 @@ def test_weeklyphotos(client, folders):
                                "total": 7, "people": {"Киреев В.В.": 5, "Неопределено": 2},
                                "sheets_written": True}
     label = photo_stats.week_label(start, end)
-    assert folders.sheet.updates == [[{"range": "M2:T2", "values": [[label, 0, 5, 0, 0, 0, 2, 7]]}]]
+    week_row, counters, stamp = folders.sheet.updates[0]
+    assert week_row == {"range": "M2:T2", "values": [[label, 0, 5, 0, 0, 0, 2, 7]]}
+    # Блок 2 — уже новая неделя: Киреев 4 (загрузка ровно в начале новой недели), остальные 0
+    assert counters == {"range": "H2:H7", "values": [[0], [4], [0], [0], [0], [0]]}
+    assert stamp["range"] == "I2"
+    assert folders.sheet.formats == [[{"range": "M2:T2", "format": photo_stats.WEEK_BORDERS}]]
     assert folders.sent == [("weekly", (label, None))]
     with folders.db.products() as session:
         weeks = {week.person: week.photos for week in session.scalars(select(PhotoWeek))}

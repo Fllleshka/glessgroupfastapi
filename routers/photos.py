@@ -101,16 +101,20 @@ def processphotos(session: Session = Depends(get_products_session),
              response_model=WeeklyPhotosResponse,
              description="Последняя закончившаяся неделя (суббота 00:00 — пятница 24:00): кто сколько фото "
                          "загрузил. Сохраняет в базу, пишет строку в Google Sheets (лист «Фотографии», блок "
-                         "с M1) и присылает карточку с ненайденными учётками. Повторный запуск за ту же "
+                         "с M1, с границами), счётчики блока «ФИО — количество» переводит на текущую неделю "
+                         "и присылает карточку с ненайденными учётками. Повторный запуск за ту же "
                          "неделю перезаписывает её. Запускается по субботам в 02:00")
 def weeklyphotos(session: Session = Depends(get_products_session)):
     take_lock()
     try:
         sync_sheets(session)
-        start, end = week_bounds(datetime.now())
+        now = datetime.now()
+        start, end = week_bounds(now)
         summary = week_summary(session, start, end)
         save_week(session, summary)
-        sheets_error = write_week(summary)
+        # Блок 2 таблицы начинает новую неделю: фото с субботы 00:00 до сейчас
+        current = week_summary(session, end, now)
+        sheets_error = write_week(summary, current=current, moment=now)
     finally:
         photos_lock.release()
 
