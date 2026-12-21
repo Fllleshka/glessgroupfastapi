@@ -126,7 +126,8 @@ def test_make_epc_photos_not_found_removes_old(tmp_path, monkeypatch):
 
 def test_make_epc_photos_limit(tmp_path, monkeypatch):
     folder = tmp_path / "epc"
-    fake_drawing(monkeypatch, {"AAA": "", "BBB": "", "CCC": ""})
+    # Ненайденные с малыми id не съедают лимит
+    fake_drawing(monkeypatch, {"CCC": "", "DDD": "", "EEE": ""})
     asked = []
     original = epc_photos.find_locations
 
@@ -135,13 +136,14 @@ def test_make_epc_photos_limit(tmp_path, monkeypatch):
         return original(root, numbers)
 
     monkeypatch.setattr(epc_photos, "find_locations", spy)
+    targets = {1: "AAA", 2: "BBB", 3: "CCC", 4: "DDD", 5: "EEE"}
 
-    report = make_epc_photos({3: "CCC", 1: "AAA", 2: "BBB"}, folder, tmp_path / "catalog", limit=2)
+    report = make_epc_photos(targets, folder, tmp_path / "catalog", limit=2)
 
-    assert (report.created, report.pending) == (2, 1)
-    assert asked == [{"AAA", "BBB"}]
-    assert load_manifest(folder) == {1: "AAA", 2: "BBB"}
-    assert not epc_file(folder, 3, 1).exists()
+    assert (report.created, report.not_found, report.pending) == (2, 2, 1)
+    assert asked == [{"AAA", "BBB", "CCC", "DDD", "EEE"}]
+    assert load_manifest(folder) == {3: "CCC", 4: "DDD"}
+    assert not epc_file(folder, 5, 1).exists()
 
 
 def test_make_epc_photos_error_removes_old(tmp_path, monkeypatch):

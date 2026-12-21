@@ -15,7 +15,8 @@ MANIFEST = "manifest.json"
 # Сколько первых ошибок идёт в карточку
 ERRORS_SHOWN = 3
 ERROR_TEXT_LIMIT = 100
-# Сколько позиций рисуем за один запуск, остальное — в следующие ночи (у curl и IIS таймаут 10 минут)
+# Сколько найденных в каталоге позиций рисуем за один запуск, остальное — в следующие ночи
+# (у curl и IIS таймаут 10 минут). Поиск по каталогу быстрый и лимитом не ограничивается
 DRAW_LIMIT = 1500
 # Новым позициям (появились в 1С меньше недели назад) даём неделю на своё фото
 NEW_PRODUCT_DELAY = timedelta(days=7)
@@ -112,19 +113,24 @@ def make_epc_photos(targets: dict[int, str], folder: Path, catalog_root: Path,
         manifest.pop(id_in_1c, None)
     report.removed = len(to_remove)
 
-    # За один запуск — первые limit позиций по возрастанию id
-    batch = dict(sorted(to_draw.items())[:limit])
-    report.pending = max(0, len(to_draw) - limit)
-    locations = find_locations(catalog_root, set(batch.values())) if batch else {}
-    for id_in_1c, number in batch.items():
-        location = locations.get(number)
-        if location is None:
-            report.not_found += 1
-            # Раньше схема была, а теперь нет — старые картинки не оставляем
-            if id_in_1c in manifest:
-                remove_files(folder, {id_in_1c})
-                del manifest[id_in_1c]
+    # Ищем сразу все номера; ненайденные обрабатываем без лимита, чтобы они не занимали очередь
+    locations = find_locations(catalog_root, set(to_draw.values())) if to_draw else {}
+    found: dict[int, str] = {}
+    for id_in_1c, number in sorted(to_draw.items()):
+        if number in locations:
+            found[id_in_1c] = number
             continue
+        report.not_found += 1
+        # Раньше схема была, а теперь нет — старые картинки не оставляем
+        if id_in_1c in manifest:
+            remove_files(folder, {id_in_1c})
+            del manifest[id_in_1c]
+
+    # Рисуем за один запуск первые limit найденных по возрастанию id
+    batch = dict(list(found.items())[:limit])
+    report.pending = max(0, len(found) - limit)
+    for id_in_1c, number in batch.items():
+        location = locations[number]
         try:
             draw_position(folder, id_in_1c, location)
         except Exception as e:
