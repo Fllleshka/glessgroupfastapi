@@ -8,6 +8,7 @@ from database.models import Products
 from services.pricelists import add_field, build_photo_index, write_xml, load_active_products
 from services.pricelist_texts import INITIAL_PHRASE, NO_DESCRIPTION_PHRASE, END_PHRASE
 from services.pricelists import SERVICE, ON_REQUEST
+from services.pricelists import build_epc_index, with_epc, epc_for_marketplaces
 from config import get_settings
 
 DOUBLEGIS_FILE = "2gisoutputinstock.yml"
@@ -91,6 +92,8 @@ def create_2gis_pricelist(session: Session, generated_at: datetime) -> int:
     settings = get_settings()
     photos_index = build_photo_index(Path(settings.photos_folder), settings.photos_url)
     products = load_active_products(session)
+    photos_index = with_epc(photos_index, build_epc_index(Path(settings.photos_folder), settings.photos_url),
+                            products, epc_for_marketplaces)
     pricelist = build_2gis_pricelist(products, photos_index, generated_at)
     path_folder = Path(settings.pricelists_folder)
     path = path_folder / DOUBLEGIS_FILE

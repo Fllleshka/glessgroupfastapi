@@ -10,6 +10,7 @@ from services.pricelist_texts import VK_NO_DESCRIPTION
 from services.pricelists import build_photo_index, add_field, write_xml
 from services.pricelists import format_amount, load_active_products
 from services.pricelists import SERVICE, ON_REQUEST
+from services.pricelists import build_epc_index, with_epc, epc_for_marketplaces
 
 VK_FILE = "vkontakte.xml"
 VK_MAX_OFFERS = 15000
@@ -104,6 +105,8 @@ def create_vk_pricelist(session: Session, generated_at: datetime) -> int:
     photos_index = build_photo_index(Path(settings.photos_folder), settings.photos_url)
 
     products = load_active_products(session)
+    photos_index = with_epc(photos_index, build_epc_index(Path(settings.photos_folder), settings.photos_url),
+                            products, epc_for_marketplaces)
     pricelist = build_vk_pricelist(products, photos_index, generated_at)
     path_folder = Path(settings.pricelists_folder)
     path = path_folder / VK_FILE

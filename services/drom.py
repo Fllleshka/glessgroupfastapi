@@ -12,6 +12,7 @@ from services.pricelist_texts import SUPPLIER_NAME, SUPPLIER_INN, SUPPLIER_ADDRE
 from services.pricelists import ON_REQUEST, SERVICE
 from services.pricelists import build_photo_index, add_field, write_xml
 from services.pricelists import format_amount, load_active_products
+from services.pricelists import build_epc_index, with_epc, epc_for_all
 
 DROM_IN_STOCK_FILE = "dromoutputinstock.xml"
 DROM_ON_REQUEST_FILE = "dromoutputonrequest.xml"
@@ -98,6 +99,8 @@ def create_drom_pricelists(session: Session, generated_at: datetime) -> tuple[in
     settings = get_settings()
     photos_index = build_photo_index(Path(settings.photos_folder), settings.photos_url)
     products = load_active_products(session)
+    photos_index = with_epc(photos_index, build_epc_index(Path(settings.photos_folder), settings.photos_url),
+                            products, epc_for_all)
     in_stock, on_request = build_drom_pricelists(products, photos_index, generated_at)
     path_folder = Path(settings.pricelists_folder)
     path_in_stock = path_folder / DROM_IN_STOCK_FILE

@@ -8,6 +8,7 @@ from services.pricelists import add_field
 from services.pricelists import write_xml
 from services.pricelists import format_amount
 from services.pricelists import load_active_products
+from services.pricelists import build_epc_index, with_epc, epc_for_all, epc_for_marketplaces, ON_REQUEST
 from services.tests import factories
 
 TEST_BASE_URL = "https://test/photos/"
@@ -95,3 +96,54 @@ def test_load_active_products(products_session):
     ids = [p.id_in_1c for p in result]
 
     assert ids == [100, 300]
+
+
+# ---------- Схемы из каталога Mazda EPC ----------
+
+def make_epc_pair(folder, id_in_1c):
+    (folder / "epc").mkdir(exist_ok=True)
+    (folder / "epc" / f"{id_in_1c}_1.jpg").touch()
+    (folder / "epc" / f"{id_in_1c}_2.jpg").touch()
+
+
+def test_epc_index(tmp_path):
+    make_epc_pair(tmp_path, 100)
+    (tmp_path / "epc" / "200_1.jpg").touch()
+    (tmp_path / "epc" / "abc_1.jpg").touch()
+    (tmp_path / "epc" / "abc_2.jpg").touch()
+    (tmp_path / "epc" / "manifest.json").touch()
+
+    assert build_epc_index(tmp_path, TEST_BASE_URL) == {
+        100: ["https://test/photos/epc/100_1.jpg", "https://test/photos/epc/100_2.jpg"]}
+
+
+def test_epc_index_no_folder(tmp_path):
+    assert build_epc_index(tmp_path, TEST_BASE_URL) == {}
+
+
+def test_with_epc():
+    epc_index = {1: ["e1_1", "e1_2"], 2: ["e2_1", "e2_2"], 3: ["e3_1", "e3_2"], 4: ["e4_1", "e4_2"]}
+    photo_index = {1: ["own1"], 2: []}
+    products = [factories.make_product({"id_in_1c": number}) for number in (1, 2, 3, 5)]
+
+    result = with_epc(photo_index, epc_index, products, epc_for_all)
+
+    # 1 — своё фото важнее, 2 — пустой список = нет фото, 3 — схема, 4 нет среди позиций, 5 — нет схемы
+    assert result == {1: ["own1"], 2: ["e2_1", "e2_2"], 3: ["e3_1", "e3_2"]}
+    assert photo_index == {1: ["own1"], 2: []}
+    assert epc_index[2] == ["e2_1", "e2_2"]
+
+
+def test_with_epc_not_allowed():
+    products = [factories.make_product({"id_in_1c": 1})]
+
+    assert with_epc({}, {1: ["e1_1", "e1_2"]}, products, lambda product: False) == {}
+
+
+@pytest.mark.parametrize("overrides, expected", [
+    ({"state": "Новый", "availability": "В наличии"}, True),
+    ({"state": "Б/У", "availability": "В наличии"}, False),
+    ({"state": "Новый", "availability": ON_REQUEST}, False),
+])
+def test_epc_for_marketplaces(overrides, expected):
+    assert epc_for_marketplaces(factories.make_product(overrides)) is expected

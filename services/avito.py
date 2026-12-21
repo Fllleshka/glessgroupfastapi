@@ -15,6 +15,7 @@ from services.pricelist_texts import INITIAL_PHRASE, END_PHRASE, NO_DESCRIPTION_
 from services.pricelist_texts import MAJOR_RENOVATION, MADE_IN_CHINA, MADE_IN_RUSSIA, MADE_IN_GLESS
 from services.pricelists import add_field, build_photo_index, write_xml, load_active_products
 from services.pricelists import SERVICE, ON_REQUEST
+from services.pricelists import build_epc_index, with_epc, epc_for_marketplaces
 
 # Файлы
 AVITO_FILE = "avitooutputinstock.xml"
@@ -797,6 +798,8 @@ def create_avito_pricelist(session: Session) -> tuple[int, int]:
     brands = load_avito_brands(AVITO_BRANDS_FILE)
     oils = load_avito_oils()
     products = load_active_products(session)
+    photo_index = with_epc(photo_index, build_epc_index(Path(settings.photos_folder), settings.photos_url),
+                           products, epc_for_marketplaces)
     pricelist, to_fix = build_avito_pricelist(products, photo_index, brands, oils)
 
     folder = Path(settings.pricelists_folder)
