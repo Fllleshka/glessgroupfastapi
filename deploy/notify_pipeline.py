@@ -182,10 +182,13 @@ def read_env(path: Path) -> dict[str, str]:
     return result
 
 
-# Версия из main.py: version="2.1.1"
-def app_version(main_file: Path) -> str | None:
+# Версия для карточки: после деплоя — DEPLOY_VERSION («2.2.253», её считает deploy.ps1);
+# нет (деплой не дошёл до этого) — база из version.py: VERSION_BASE = "2.2"; нет и её — None
+def app_version(env: dict, version_py: Path) -> str | None:
+    if env.get("DEPLOY_VERSION"):
+        return env["DEPLOY_VERSION"]
     try:
-        found = re.search(r'version\s*=\s*"([^"]+)"', main_file.read_text(encoding="utf-8-sig"))
+        found = re.search(r'VERSION_BASE\s*=\s*"([^"]+)"', version_py.read_text(encoding="utf-8-sig"))
     except OSError:
         return None
     return found.group(1) if found else None
@@ -217,7 +220,8 @@ def send(token: str, chat_id: str, text: str, proxy: str | None) -> None:
 
 
 def main() -> int:
-    text = pipeline_message(dict(os.environ), app_version(Path("main.py")), commit_subject(), datetime.now(),
+    env = dict(os.environ)
+    text = pipeline_message(env, app_version(env, Path("version.py")), commit_subject(), datetime.now(),
                             coverage_minimum(Path(".coveragerc")))
     try:
         config = read_env(ENV_FILE)

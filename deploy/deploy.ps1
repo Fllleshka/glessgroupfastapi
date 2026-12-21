@@ -6,12 +6,12 @@
   Шаги:
     1. проверка, что в рабочей копии сервера нет ручных правок;
     2. резервная копия баз SQLite;
-    3. переход на коммит, остановка пула, pip install, запуск пула;
+    3. переход на коммит, номер сборки в файл VERSION, остановка пула, pip install, запуск пула;
     4. проверка /api/v1/health, затем задачи Планировщика (scheduled-tasks.ps1 новой версии);
-    5. если /health не прошёл — откат на прежний коммит.
+    5. если /health не прошёл — откат на прежний коммит (VERSION тоже пересчитывается).
 
   Итог пишется в GITHUB_OUTPUT (result = ok | tasks_failed | rollback | rollback_failed | error,
-  detail, previous, seconds) —
+  detail, previous, version, seconds) —
   по нему шаг «Уведомление в Telegram» собирает сообщение.
 #>
 param(
@@ -32,12 +32,13 @@ Import-Module WebAdministration
 $Python = Join-Path $App '.venv\Scripts\python.exe'
 $Watch = [Diagnostics.Stopwatch]::StartNew()
 $Previous = ''
+$Version = ''
 
 # Итог деплоя для следующих шагов GitHub Actions (вне Actions ничего не пишет)
 function Write-Result($result, $detail = '') {
     if (-not $env:GITHUB_OUTPUT) { return }
     $firstLine = ($detail -split "`r?`n")[0]
-    $text = "result=$result`ndetail=$firstLine`nprevious=$Previous`nseconds=$([int]$Watch.Elapsed.TotalSeconds)`n"
+    $text = "result=$result`ndetail=$firstLine`nprevious=$Previous`nversion=$Version`nseconds=$([int]$Watch.Elapsed.TotalSeconds)`n"
     [IO.File]::AppendAllText($env:GITHUB_OUTPUT, $text, (New-Object Text.UTF8Encoding $false))
 }
 
@@ -46,6 +47,24 @@ function Step($text) { Write-Host "==> $text" }
 function Invoke-Git {
     & git.exe -C $App @args
     if ($LASTEXITCODE -ne 0) { throw "git $args завершился с кодом $LASTEXITCODE" }
+}
+
+# Версия = <VERSION_BASE из version.py>.<число коммитов>. Число пишем в файл VERSION (в .gitignore,
+# поэтому проверка «рабочая копия чистая» его не видит) — приложение читает его при старте.
+# Ошибка — только предупреждение: деплой идёт дальше, приложение покажет «<база>.dev»
+function Write-Version {
+    try {
+        $count = (Invoke-Git rev-list --count HEAD).Trim()
+        [IO.File]::WriteAllText((Join-Path $App 'VERSION'), $count, (New-Object Text.UTF8Encoding $false))
+        $versionPy = Get-Content -Raw -Encoding UTF8 (Join-Path $App 'version.py')
+        $base = if ($versionPy -match 'VERSION_BASE\s*=\s*"([^"]+)"') { $Matches[1] } else { '?' }
+        $script:Version = "$base.$count"
+        Write-Host "   версия $script:Version"
+    }
+    catch {
+        Write-Host "::warning::Версия не записана: $($_.Exception.Message)"
+        $script:Version = ''
+    }
 }
 
 function Stop-Pool {
@@ -108,6 +127,7 @@ if (Test-Path $Data) {
 Step "Переход на $Commit"
 Invoke-Git fetch -q --prune origin
 Invoke-Git checkout -q --force --detach $Commit
+Write-Version
 Add-LocalBinding
 Install-AndStart
 
@@ -140,6 +160,7 @@ if ($healthy) {
 # 5. Откат
 Write-Host "::error::Новая версия не прошла проверку — откат на $Previous"
 Invoke-Git checkout -q --force --detach $Previous
+Write-Version
 Install-AndStart
 if (Test-Healthy) {
     Write-Host '   откат выполнен, старая версия отвечает'

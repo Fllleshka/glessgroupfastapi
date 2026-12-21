@@ -19,6 +19,8 @@ from routers.pricelists import pricelists
 from routers.balances import balances
 # Импорт роутера фото товаров
 from routers.photos import photos
+# Импорт версии приложения (VERSION_BASE + число коммитов)
+from version import app_version
 
 
 def routers(app: FastAPI) -> None:
@@ -38,7 +40,7 @@ def mainapp() -> FastAPI:
     app = FastAPI(
         title="GlessGroup FastApi",
         description="Документация для сервиса GlessGroup.",
-        version="2.1.4",
+        version=app_version(),
         docs_url="/documentation",
         lifespan=lifespan)
 

@@ -50,3 +50,6 @@ databasedata/keyforgooglesheets.json
 
 # Служебные файлы coverage
 .coverage
+
+# Номер сборки (число коммитов) — пишет deploy.ps1
+VERSION

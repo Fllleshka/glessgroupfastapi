@@ -119,6 +119,7 @@ jobs:
       result: ${{ steps.deploy.outputs.result }}
       detail: ${{ steps.deploy.outputs.detail }}
       previous: ${{ steps.deploy.outputs.previous }}
+      version: ${{ steps.deploy.outputs.version }}
       seconds: ${{ steps.deploy.outputs.seconds }}
     steps:
       - uses: actions/checkout@v5
@@ -153,6 +154,7 @@ jobs:
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           DEPLOY_OUTCOME: ${{ needs.deploy.outputs.result }}
           DEPLOY_DETAIL: ${{ needs.deploy.outputs.detail }}
+          DEPLOY_VERSION: ${{ needs.deploy.outputs.version }}
           DEPLOY_PREVIOUS: ${{ needs.deploy.outputs.previous }}
           DEPLOY_SECONDS: ${{ needs.deploy.outputs.seconds }}
           COMMIT_SHA: ${{ github.sha }}

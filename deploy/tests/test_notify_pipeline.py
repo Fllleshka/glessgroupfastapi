@@ -224,10 +224,21 @@ def test_read_env_and_recipients(tmp_path):
     assert notify.recipients({"ADMINTELEGRAMID": "111", "USER_FLEISNER_TELEGRAMID": "111"}) == ["111"]
 
 
-def test_app_version(tmp_path):
-    (tmp_path / "main.py").write_text('app = FastAPI(\n    version="2.1.1",\n)', encoding="utf-8")
-    assert notify.app_version(tmp_path / "main.py") == "2.1.1"
-    assert notify.app_version(tmp_path / "missing.py") is None
+def test_app_version_from_deploy(tmp_path):
+    assert notify.app_version({"DEPLOY_VERSION": "2.2.253"}, tmp_path / "missing.py") == "2.2.253"
+
+
+# Деплой версию не передал — берём базу из version.py (файл может быть с BOM)
+@pytest.mark.parametrize("env, encoding", [({}, "utf-8"), ({"DEPLOY_VERSION": ""}, "utf-8-sig")])
+def test_app_version_base(tmp_path, env, encoding):
+    (tmp_path / "version.py").write_text('VERSION_BASE = "2.2"\n', encoding=encoding)
+    assert notify.app_version(env, tmp_path / "version.py") == "2.2"
+
+
+def test_app_version_no_file(tmp_path):
+    assert notify.app_version({}, tmp_path / "missing.py") is None
+    (tmp_path / "version.py").write_text("x = 1\n", encoding="utf-8")
+    assert notify.app_version({}, tmp_path / "version.py") is None
 
 
 # Отправка: обоим получателям через прокси; ошибка одного не мешает другому и не роняет скрипт
