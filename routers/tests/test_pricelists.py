@@ -16,8 +16,15 @@ def telegram_messages(monkeypatch):
                         lambda header, files, reason: messages.append((header, files, reason)))
     return messages
 
+# Записи в базу дашборда в тестах ручек не делаем, а собираем аргументы вызовов в список
+@pytest.fixture(autouse=True)
+def task_runs(monkeypatch):
+    runs = []
+    monkeypatch.setattr(pricelists, "log_task_run", lambda **kwargs: runs.append(kwargs))
+    return runs
+
 # Тестирование успешной генерации прайс-листов Дрома
-def test_create_price_list_drom(client, monkeypatch):
+def test_create_price_list_drom(client, monkeypatch, task_runs):
     def fake_sync(session: Session, generated_at: datetime):
         return (12, 34)
 
@@ -29,9 +36,13 @@ def test_create_price_list_drom(client, monkeypatch):
     assert response.status_code == 200
     assert response.json() == {"in_stock": 12,
                                "on_request": 34}
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа Дром"
+    assert task_runs[0]["status"] == "ok"
+    assert task_runs[0]["details"] == "В наличии: 12 | Под заказ: 34"
 
 # Тестирование ошибки ручки дрома
-def test_create_price_list_drom_os_error(client, monkeypatch):
+def test_create_price_list_drom_os_error(client, monkeypatch, task_runs):
     def broken_drom(session: Session, generated_at: datetime):
         raise PermissionError("нет доступа")
 
@@ -40,6 +51,10 @@ def test_create_price_list_drom_os_error(client, monkeypatch):
     response = client.post("/api/v1/createpricelistdrom")
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа Дром"
+    assert task_runs[0]["status"] == "error"
+    assert task_runs[0]["error_message"] == "нет доступа"
 
 # Тестирование успешной генерации прайс листа ВК
 def test_create_price_list_vk(client, monkeypatch):

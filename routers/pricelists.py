@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database.engine import get_products_session
+from database.dashboard_db import log_task_run
 from services.doublegis import create_2gis_pricelist, DOUBLEGIS_FILE
 from services.drom import create_drom_pricelists, DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE
 from services.vk import create_vk_pricelist, VK_FILE
@@ -25,18 +26,36 @@ logger = logging.getLogger(__name__)
                  response_model=DromPricelistsResponse,
                  description="Формируются два файла: Прайс лист в наличии : dromoutputinstock.xml; прайс лист под заказ: dromoutputonrequest.xml")
 def createpricelistdrom(session: Session = Depends(get_products_session)):
+    started = datetime.datetime.now().isoformat()
     try:
         in_stock, on_request = create_drom_pricelists(session, datetime.datetime.now())
         logger.info(f"Прайс-листы Дрома сформированы: в наличии: {in_stock} | под заказ: {on_request}")
         notify_pricelist("Прайс-листы Дрома обновлены",
                          [DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE],
                          [f"В наличии: {format_count(in_stock)}", f"Под заказ: {format_count(on_request)}"])
+        log_task_run(
+            task_name="Обновление прайс-листа Дром",
+            schedule_time="01:00",
+            started_at=started,
+            finished_at=datetime.datetime.now().isoformat(),
+            status="ok",
+            details=f"В наличии: {in_stock} | Под заказ: {on_request}",
+        )
         return DromPricelistsResponse(
             in_stock=in_stock,
             on_request=on_request)
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-листы Дрома")
         notify_pricelist_error("Прайс-листы Дрома НЕ сформированы", [DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE], str(e))
+        log_task_run(
+            task_name="Обновление прайс-листа Дром",
+            schedule_time="01:00",
+            started_at=started,
+            finished_at=datetime.datetime.now().isoformat(),
+            status="error",
+            details=None,
+            error_message=str(e),
+        )
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistvk",

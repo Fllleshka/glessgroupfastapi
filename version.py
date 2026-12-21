@@ -6,7 +6,7 @@ from pathlib import Path
 
 basedir = Path(__file__).resolve().parent
 
-VERSION_BASE = "2.2"
+VERSION_BASE = "2.3"
 VERSION_FILE = basedir / "VERSION"
 
 

@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from database.init import init_database, close_database
+from database.dashboard_db import init_dashboard_db
 from database.insertintables import initusers
 
 # Определяем корень проекта
@@ -65,6 +66,8 @@ async def lifespan(app: FastAPI):
     createlogging()
     # Создаем базы
     init_database()
+    # Создаём базу дашборда
+    init_dashboard_db()
     # Импортируем данные из .env
     initusers()
     logger.info("Старт приложения")
