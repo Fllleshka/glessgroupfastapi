@@ -65,6 +65,16 @@ class ComparePhotosResponse(BaseModel):
     differences: int
     folders: list[PhotoSlotResponse]
 
+class EpcPhotosResponse(BaseModel):
+    created: int
+    removed: int
+    kept: int
+    not_found: int
+    pending: int
+    waiting: int
+    total: int
+    errors: list[str]
+
 class WeeklyPhotosResponse(BaseModel):
     week_start: date
     week_end: date

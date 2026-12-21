@@ -8,6 +8,7 @@ from datetime import date
 from services.products import ProductSeed, sync_products, ProductsSyncAbortedError
 from services.products import read_products
 from database.models import Products
+from services.tests.factories import make_product
 
 # Словарь атрибутов
 def make_attributes(overrides: dict | None = None) -> dict:
@@ -134,6 +135,18 @@ def test_sync_first_load(products_session):
 
     query = select(func.count()).select_from(Products)
     assert products_session.scalar(query) == 2
+
+# Новая позиция получает дату первого появления, уже существующая — не меняется
+def test_sync_first_seen(products_session):
+    products_session.add(make_product({"id_in_1c": 1, "last_seen_at": date(2026, 11, 1)}))
+    products_session.commit()
+
+    sync_products(products_session, [make_seed(1), make_seed(2)], date(2026, 12, 21))
+
+    old = products_session.scalar(select(Products).where(Products.id_in_1c == 1))
+    new = products_session.scalar(select(Products).where(Products.id_in_1c == 2))
+    assert old.first_seen_at is None
+    assert new.first_seen_at == date(2026, 12, 21)
 
 # Тестирование повторной загрузки одних и тех же данных
 def test_sync_repeat(products_session):

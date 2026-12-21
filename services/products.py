@@ -175,7 +175,8 @@ def sync_products(session: Session, seeds: list[ProductSeed], today: date) -> Sy
         values = seed.model_dump()
         product = existing.pop(seed.id_in_1c, None)
         if product is None:
-            session.add(Products(**values, lost = False, last_seen_at = today))
+            session.add(Products(**values, lost = False, last_seen_at = today,
+                                first_seen_at = today))
             created += 1
             continue
         # Обновление данных о уже находящийся детали в базе

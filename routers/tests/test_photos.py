@@ -12,6 +12,7 @@ from database.engine import ProductsBase, UsersBase, get_products_session, get_u
 from database.models import PhotoRun, PhotoUpload, PhotoWeek, Users
 from routers import photos
 from services import photo_stats
+from services.epc_photos import EpcPhotosReport, EpcCatalogError
 from services import photos as photos_service
 from services.photos import INBOX_NAME
 
@@ -275,3 +276,50 @@ def test_comparephotos_access_error(client, folders, monkeypatch):
 
     assert response.status_code == 502
     assert folders.sent == [("error", "Сравнение фото 215 ↔ 35 не выполнено")]
+
+
+# ---------- Схемы из каталога Mazda EPC ----------
+
+# Ручка epcphotos: сервис и уведомления подменены, итог — в sent
+@pytest.fixture
+def epc(folders, monkeypatch):
+    monkeypatch.setattr(photos, "notify_epc_photos", lambda report: folders.sent.append(("epc", report.created)))
+    monkeypatch.setattr(photos, "notify_epc_photos_error", lambda reason: folders.sent.append(("epc_error", reason)))
+    return folders
+
+
+def test_epcphotos(client, epc, monkeypatch):
+    report = EpcPhotosReport(created=3, removed=1, kept=10, not_found=2, pending=5, waiting=4, errors=["7: ValueError: плохой TIF"])
+    monkeypatch.setattr(photos, "create_epc_photos", lambda session: report)
+
+    response = client.post("/api/v1/epcphotos")
+
+    assert response.status_code == 200
+    assert response.json() == {"created": 3, "removed": 1, "kept": 10, "not_found": 2, "pending": 5, "waiting": 4, "total": 13,
+                               "errors": ["7: ValueError: плохой TIF"]}
+    assert epc.sent == [("epc", 3)]
+
+
+def test_epcphotos_catalog_error(client, epc, monkeypatch):
+    def broken(session):
+        raise EpcCatalogError("В .env не задан EPCFOLDER")
+
+    monkeypatch.setattr(photos, "create_epc_photos", broken)
+
+    response = client.post("/api/v1/epcphotos")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "В .env не задан EPCFOLDER"
+    assert epc.sent == [("epc_error", "В .env не задан EPCFOLDER")]
+
+
+def test_epcphotos_unexpected_error(client, epc, monkeypatch):
+    def broken(session):
+        raise RuntimeError("сбой")
+
+    monkeypatch.setattr(photos, "create_epc_photos", broken)
+
+    response = client.post("/api/v1/epcphotos")
+
+    assert response.status_code == 500
+    assert epc.sent == [("epc_error", "RuntimeError: сбой")]

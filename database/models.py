@@ -43,6 +43,8 @@ class Products(ProductsBase):
     lost: Mapped[bool] = mapped_column(Boolean, default=False)
     # Послежнее появление в выгрузке
     last_seen_at: Mapped[date] = mapped_column(Date)
+    # Первое появление в выгрузке (у позиций, заведённых до 21.12.2026, пусто)
+    first_seen_at: Mapped[date | None] = mapped_column(Date)
     # Название детали
     name: Mapped[str] = mapped_column(String(200))
     # Вкладка в каталоге

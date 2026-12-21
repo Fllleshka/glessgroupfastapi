@@ -387,6 +387,38 @@ def notify_photos_error(header: str, reason: str) -> None:
     notify(lambda: "\n".join([f"❌ {header}", f"Причина: {reason}", format_time(datetime.now())]))
 
 
+# ---------- Схемы из каталога Mazda EPC ----------
+
+EPC_ERRORS_SHOWN = 3
+
+
+# Ежедневный отчёт: сколько позиций получили схемы из каталога. report — services.epc_photos.EpcPhotosReport
+def epc_photos_message(report, moment: datetime) -> str:
+    lines = ["🗺 Схемы из каталога Mazda EPC", f"Создано: {format_count(report.created)}"]
+    if report.removed:
+        lines.append(f"Удалено: {format_count(report.removed)}")
+    lines.append(f"Всего с картинками: {format_count(report.total)}")
+    lines.append(f"Не найдено в каталоге: {format_count(report.not_found)}")
+    if report.pending:
+        lines.append(f"Осталось нарисовать: {format_count(report.pending)}")
+    if report.waiting:
+        lines.append(f"Ждут своего фото (новые, < 7 дней): {format_count(report.waiting)}")
+    if report.errors:
+        lines.append(f"❌ Ошибок: {len(report.errors)}")
+        lines += bullets(report.errors, EPC_ERRORS_SHOWN)
+    lines.append(format_time(moment))
+    return "\n".join(lines)
+
+
+def notify_epc_photos(report) -> None:
+    notify(lambda: epc_photos_message(report, datetime.now()))
+
+
+def notify_epc_photos_error(reason: str) -> None:
+    notify(lambda: "\n".join(["❌ Схемы из каталога Mazda EPC: не выполнено", f"Причина: {reason}",
+                              format_time(datetime.now())]))
+
+
 # ---------- Ночная проверка файлов ----------
 
 # Строка необновлённого файла: когда изменён и сколько часов назад, «файла нет» или почему недоступен

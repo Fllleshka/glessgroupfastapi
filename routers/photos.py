@@ -11,14 +11,15 @@ from config import get_settings
 from database.engine import databasedir, get_products_session, get_users_session
 from database.models import Users
 from schemas.modelresponse import (ProcessPhotosResponse, ComparePhotosResponse, PhotoSlotResponse,
-                                   WeeklyPhotosResponse)
+                                   WeeklyPhotosResponse, EpcPhotosResponse)
 from services.photo_stats import (people_by_sid, save_run, run_uploads, run_card_data, sync_sheets,
                                   week_bounds, week_label, week_summary, save_week, write_week, UNKNOWN)
 from services.photos import (process_inbox, compare_photos, sync_photos, write_compare_excel, connect_folders,
                              load_state, save_state, PhotoFolderError, COMPARE_FILE)
 from services.notifications import (notify_photos, notify_broken_photo, notify_photos_compare,
                                     notify_photos_sync, notify_photos_error, photos_report_link,
-                                    notify_weekly_photos)
+                                    notify_weekly_photos, notify_epc_photos, notify_epc_photos_error)
+from services.epc_photos import create_epc_photos, EpcCatalogError
 
 # Объявление роутера фото товаров
 photos = APIRouter()
@@ -175,3 +176,39 @@ def comparephotos(sync: bool = False):
                                                             different=len(diff.different),
                                                             wrong_case=len(diff.wrong_case))
                                           for diff in diffs])
+
+
+
+@photos.post("/epcphotos",
+             summary="Схемы из каталога Mazda EPC для позиций без фото",
+             response_model=EpcPhotosResponse,
+             description="Для активных позиций (кроме услуг) без своего фото, но с номером, рисует две картинки "
+                         "из каталога Mazda EPC: обрезку вокруг детали и схему целиком. Кладёт их в папку epc "
+                         "внутри PHOTOFOLDER (<номер 1С>_1.jpg и <номер 1С>_2.jpg); у позиций, чьи фото "
+                         "появились или которые пропали из 1С, картинки удаляет. Готовые не перерисовывает. "
+                         "Карточка с итогом приходит в Telegram каждый раз. Запускается ежедневно в 00:45")
+def epcphotos(session: Session = Depends(get_products_session)):
+    try:
+        report = create_epc_photos(session)
+    except EpcCatalogError as e:
+        logger.warning(f"Схемы EPC не созданы: {e}")
+        notify_epc_photos_error(str(e))
+        raise HTTPException(status_code=503, detail=str(e)) from e
+    except Exception as e:
+        logger.exception("Схемы EPC не созданы")
+        notify_epc_photos_error(f"{type(e).__name__}: {e}")
+        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
+
+    logger.info(f"Схемы EPC: создано {report.created}, удалено {report.removed}, оставлено {report.kept}, "
+                f"не найдено {report.not_found}, ошибок {len(report.errors)}")
+    for line in report.errors:
+        logger.warning(f"Схема EPC {line}")
+    notify_epc_photos(report)
+    return EpcPhotosResponse(created=report.created,
+                             removed=report.removed,
+                             kept=report.kept,
+                             not_found=report.not_found,
+                             pending=report.pending,
+                             waiting=report.waiting,
+                             total=report.total,
+                             errors=report.errors)

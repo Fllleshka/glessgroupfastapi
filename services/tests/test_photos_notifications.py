@@ -4,7 +4,8 @@ from services import notifications
 from services.notifications import (photos_message, broken_photo_message, compare_photos_message,
                                     sync_photos_message, sample, plural, POSITIONS, notify_photos)
 from services.photos import ParseReport, BrokenPhoto, SlotDiff, SlotSync
-from services.notifications import weekly_photos_message
+from services.notifications import weekly_photos_message, epc_photos_message
+from services.epc_photos import EpcPhotosReport
 from services.photo_stats import WeekSummary, UnknownOwner
 
 MOMENT = datetime(2026, 12, 11, 14, 0)
@@ -217,3 +218,34 @@ def test_weekly_photos_message_empty():
         "Фото за неделю не загружались\n"
         "⚠️ Google Sheets не обновлён (SheetsError)\n"
         "12.12.2026 02:00")
+
+
+# Схемы из каталога Mazda EPC
+def test_epc_photos_message():
+    report = EpcPhotosReport(created=1200, removed=3, kept=2500, not_found=40, pending=1300, waiting=12,
+                             errors=["1: ValueError: плохой TIF", "2: OSError: нет файла", "3: KeyError: 'x'",
+                                     "4: ValueError: четвёртая"])
+
+    assert epc_photos_message(report, MOMENT) == ("🗺 Схемы из каталога Mazda EPC\n"
+                                                  "Создано: 1 200\n"
+                                                  "Удалено: 3\n"
+                                                  "Всего с картинками: 3 700\n"
+                                                  "Не найдено в каталоге: 40\n"
+                                                  "Осталось нарисовать: 1 300\n"
+                                                  "Ждут своего фото (новые, < 7 дней): 12\n"
+                                                  "❌ Ошибок: 4\n"
+                                                  "• 1: ValueError: плохой TIF\n"
+                                                  "• 2: OSError: нет файла\n"
+                                                  "• 3: KeyError: 'x'\n"
+                                                  "…и ещё 1\n"
+                                                  "11.12.2026 14:00")
+
+
+def test_epc_photos_message_clean():
+    report = EpcPhotosReport(created=0, kept=2500, not_found=40)
+
+    assert epc_photos_message(report, MOMENT) == ("🗺 Схемы из каталога Mazda EPC\n"
+                                                  "Создано: 0\n"
+                                                  "Всего с картинками: 2 500\n"
+                                                  "Не найдено в каталоге: 40\n"
+                                                  "11.12.2026 14:00")
