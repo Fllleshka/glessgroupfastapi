@@ -57,7 +57,7 @@ def test_create_price_list_drom_os_error(client, monkeypatch, task_runs):
     assert task_runs[0]["error_message"] == "нет доступа"
 
 # Тестирование успешной генерации прайс листа ВК
-def test_create_price_list_vk(client, monkeypatch):
+def test_create_price_list_vk(client, monkeypatch, task_runs):
     def fake_vk(session: Session, generated_at: datetime):
         return 5
 
@@ -67,9 +67,14 @@ def test_create_price_list_vk(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"offers": 5}
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа ВК"
+    assert task_runs[0]["schedule_time"] == "01:20"
+    assert task_runs[0]["status"] == "ok"
+    assert task_runs[0]["details"] == "Позиций: 5"
 
 # Тестирование ошибки ручки ВК
-def test_create_price_list_vk_os_error(client, monkeypatch):
+def test_create_price_list_vk_os_error(client, monkeypatch, task_runs):
     def broken_vk(session: Session, generated_at: datetime):
         raise PermissionError("нет доступа")
 
@@ -79,9 +84,14 @@ def test_create_price_list_vk_os_error(client, monkeypatch):
 
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа ВК"
+    assert task_runs[0]["schedule_time"] == "01:20"
+    assert task_runs[0]["status"] == "error"
+    assert task_runs[0]["error_message"] == "нет доступа"
 
 # Тестирование успешной генерации прайс листа 2ГИС
-def test_create_price_list_2gis(client, monkeypatch):
+def test_create_price_list_2gis(client, monkeypatch, task_runs):
     def fake_2gis(session: Session, generated_at: datetime):
         return 7
 
@@ -91,9 +101,14 @@ def test_create_price_list_2gis(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"offers": 7}
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа 2ГИС"
+    assert task_runs[0]["schedule_time"] == "01:30"
+    assert task_runs[0]["status"] == "ok"
+    assert task_runs[0]["details"] == "Позиций: 7"
 
 # Тестирование ошибки ручки 2ГИС
-def test_create_price_list_2gis_os_error(client, monkeypatch):
+def test_create_price_list_2gis_os_error(client, monkeypatch, task_runs):
     def broken_2gis(session: Session, generated_at: datetime):
         raise PermissionError("нет доступа")
 
@@ -103,9 +118,14 @@ def test_create_price_list_2gis_os_error(client, monkeypatch):
 
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа 2ГИС"
+    assert task_runs[0]["schedule_time"] == "01:30"
+    assert task_runs[0]["status"] == "error"
+    assert task_runs[0]["error_message"] == "нет доступа"
 
 # Тестирование успешной генерации прайс листа Авито
-def test_create_price_list_avito(client, monkeypatch, telegram_messages):
+def test_create_price_list_avito(client, monkeypatch, telegram_messages, task_runs):
     def fake_avito(session: Session):
         return (12300, 340)
 
@@ -118,9 +138,14 @@ def test_create_price_list_avito(client, monkeypatch, telegram_messages):
     assert telegram_messages == [("Прайс-лист Авито обновлён",
                                   ["avitooutputinstock.xml", "avitooutputinstock_tofix.xlsx"],
                                   ["Позиций: 12 300", "На исправление: 340 → avitooutputinstock_tofix.xlsx"])]
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа Авито"
+    assert task_runs[0]["schedule_time"] == "01:10"
+    assert task_runs[0]["status"] == "ok"
+    assert task_runs[0]["details"] == "Позиций: 12300 | На исправление: 340"
 
 # Тестирование ошибки ручки Авито
-def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages):
+def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages, task_runs):
     def broken_avito(session: Session):
         raise PermissionError("нет доступа")
 
@@ -131,6 +156,11 @@ def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages
     assert response.status_code == 500
     assert response.json() == {"detail": "нет доступа"}
     assert telegram_messages == [("Прайс-лист Авито НЕ сформирован", ["avitooutputinstock.xml"], "нет доступа")]
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа Авито"
+    assert task_runs[0]["schedule_time"] == "01:10"
+    assert task_runs[0]["status"] == "error"
+    assert task_runs[0]["error_message"] == "нет доступа"
 
 
 # Ночная проверка: карточка только если что-то не обновилось

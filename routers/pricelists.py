@@ -21,6 +21,26 @@ pricelists = APIRouter()
 # Объявление логгера
 logger = logging.getLogger(__name__)
 
+DROM_TASK = "Обновление прайс-листа Дром"
+AVITO_TASK = "Обновление прайс-листа Авито"
+VK_TASK = "Обновление прайс-листа ВК"
+DOUBLEGIS_TASK = "Обновление прайс-листа 2ГИС"
+
+
+# Функция записи запуска ручки в базу дашборда
+def _log_run(task_name: str, schedule_time: str, started: str, status: str,
+             details: str | None = None, error_message: str | None = None) -> None:
+    log_task_run(
+        task_name=task_name,
+        schedule_time=schedule_time,
+        started_at=started,
+        finished_at=datetime.datetime.now().isoformat(),
+        status=status,
+        details=details,
+        error_message=error_message,
+    )
+
+
 @pricelists.post("/createpricelistdrom",
                  summary="Формируем прайс листы для Дрома",
                  response_model=DromPricelistsResponse,
@@ -33,29 +53,14 @@ def createpricelistdrom(session: Session = Depends(get_products_session)):
         notify_pricelist("Прайс-листы Дрома обновлены",
                          [DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE],
                          [f"В наличии: {format_count(in_stock)}", f"Под заказ: {format_count(on_request)}"])
-        log_task_run(
-            task_name="Обновление прайс-листа Дром",
-            schedule_time="01:00",
-            started_at=started,
-            finished_at=datetime.datetime.now().isoformat(),
-            status="ok",
-            details=f"В наличии: {in_stock} | Под заказ: {on_request}",
-        )
+        _log_run(DROM_TASK, "01:00", started, "ok", details=f"В наличии: {in_stock} | Под заказ: {on_request}")
         return DromPricelistsResponse(
             in_stock=in_stock,
             on_request=on_request)
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-листы Дрома")
         notify_pricelist_error("Прайс-листы Дрома НЕ сформированы", [DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE], str(e))
-        log_task_run(
-            task_name="Обновление прайс-листа Дром",
-            schedule_time="01:00",
-            started_at=started,
-            finished_at=datetime.datetime.now().isoformat(),
-            status="error",
-            details=None,
-            error_message=str(e),
-        )
+        _log_run(DROM_TASK, "01:00", started, "error", error_message=str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistvk",
@@ -63,16 +68,19 @@ def createpricelistdrom(session: Session = Depends(get_products_session)):
                  response_model=PricelistsResponse,
                  description="Формируется файл прайс листа с позициями в наличии vkontakte.xml")
 def createpricelistvk(session: Session = Depends(get_products_session)):
+    started = datetime.datetime.now().isoformat()
     try:
         offers = create_vk_pricelist(session, datetime.datetime.now())
         logger.info(f"Прайс-лист ВК сформирован: {offers} позиций")
         notify_pricelist("Прайс-лист ВК обновлён", [VK_FILE], [f"Позиций: {format_count(offers)}"])
+        _log_run(VK_TASK, "01:20", started, "ok", details=f"Позиций: {offers}")
         return PricelistsResponse(
             offers=offers,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист ВК")
         notify_pricelist_error("Прайс-лист ВК НЕ сформирован", [VK_FILE], str(e))
+        _log_run(VK_TASK, "01:20", started, "error", error_message=str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelist2gis",
@@ -80,16 +88,19 @@ def createpricelistvk(session: Session = Depends(get_products_session)):
                  response_model=PricelistsResponse,
                  description="Формируется файл прайс листа с позициями в наличии 2gisoutputinstock.yml")
 def createpricelist2gis(session: Session = Depends(get_products_session)):
+    started = datetime.datetime.now().isoformat()
     try:
         offers = create_2gis_pricelist(session, datetime.datetime.now())
         logger.info(f"Прайс-лист 2ГИС сформирован: {offers} позиций")
         notify_pricelist("Прайс-лист 2ГИС обновлён", [DOUBLEGIS_FILE], [f"Позиций: {format_count(offers)}"])
+        _log_run(DOUBLEGIS_TASK, "01:30", started, "ok", details=f"Позиций: {offers}")
         return PricelistsResponse(
             offers=offers,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист 2ГИС")
         notify_pricelist_error("Прайс-лист 2ГИС НЕ сформирован", [DOUBLEGIS_FILE], str(e))
+        _log_run(DOUBLEGIS_TASK, "01:30", started, "error", error_message=str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistavito",
@@ -98,6 +109,7 @@ def createpricelist2gis(session: Session = Depends(get_products_session)):
                  description="Формируются два файла: прайс лист в наличии avitooutputinstock.xml "
                              "и список позиций на исправление avitooutputinstock_tofix.xlsx")
 def createpricelistavito(session: Session = Depends(get_products_session)):
+    started = datetime.datetime.now().isoformat()
     try:
         offers, to_fix = create_avito_pricelist(session)
         logger.info(f"Прайс-лист Авито сформирован: {offers} позиций, {to_fix} на исправление")
@@ -105,6 +117,7 @@ def createpricelistavito(session: Session = Depends(get_products_session)):
                          [AVITO_FILE, AVITO_TOFIX_FILE],
                          [f"Позиций: {format_count(offers)}",
                           f"На исправление: {format_count(to_fix)} → {AVITO_TOFIX_FILE}"])
+        _log_run(AVITO_TASK, "01:10", started, "ok", details=f"Позиций: {offers} | На исправление: {to_fix}")
         return AvitoPricelistsResponse(
             offers=offers,
             to_fix=to_fix,
@@ -112,6 +125,7 @@ def createpricelistavito(session: Session = Depends(get_products_session)):
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист Авито")
         notify_pricelist_error("Прайс-лист Авито НЕ сформирован", [AVITO_FILE], str(e))
+        _log_run(AVITO_TASK, "01:10", started, "error", error_message=str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
