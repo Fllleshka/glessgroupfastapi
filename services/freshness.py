@@ -61,3 +61,21 @@ def check_files(products_mtime: Callable[[str], datetime] | None = None,
 
 def stale_files(checks: list[FileCheck], now: datetime) -> list[FileCheck]:
     return [check for check in checks if not check.is_fresh(now)]
+
+
+# Функция статуса файла для дашборда: ok / stale / missing / error
+def check_status(check: FileCheck, now: datetime) -> str:
+    if check.missing:
+        return "missing"
+    if check.error is not None:
+        return "error"
+    if check.is_fresh(now):
+        return "ok"
+    return "stale"
+
+
+# Функция возраста файла в часах (None, если время изменения неизвестно)
+def age_hours(check: FileCheck, now: datetime) -> float | None:
+    if check.modified is None:
+        return None
+    return round((now - check.modified).total_seconds() / 3600, 1)

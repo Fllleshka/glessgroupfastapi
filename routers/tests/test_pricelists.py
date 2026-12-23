@@ -23,6 +23,18 @@ def task_runs(monkeypatch):
     monkeypatch.setattr(pricelists, "log_task_run", lambda **kwargs: runs.append(kwargs))
     return runs
 
+# Ночные проверки тоже не пишем в базу, а собираем; сигнатура как у log_night_check
+@pytest.fixture(autouse=True)
+def night_checks(monkeypatch):
+    records = []
+
+    def fake_log_night_check(check_name, status, age_hours, checked_at=None):
+        records.append({"check_name": check_name, "status": status, "age_hours": age_hours,
+                        "checked_at": checked_at})
+
+    monkeypatch.setattr(pricelists, "log_night_check", fake_log_night_check)
+    return records
+
 # Тестирование успешной генерации прайс-листов Дрома
 def test_create_price_list_drom(client, monkeypatch, task_runs):
     def fake_sync(session: Session, generated_at: datetime):
@@ -164,7 +176,7 @@ def test_create_price_list_avito_os_error(client, monkeypatch, telegram_messages
 
 
 # Ночная проверка: карточка только если что-то не обновилось
-def test_check_pricelists(client, monkeypatch):
+def test_check_pricelists(client, monkeypatch, task_runs, night_checks):
     now = datetime.now()
     checks = [FileCheck("Выгрузка 1С (tovar_out_new.xml)", modified=now),
               FileCheck("vkontakte.xml", missing=True)]
@@ -179,14 +191,39 @@ def test_check_pricelists(client, monkeypatch):
     assert (body["checked"], body["stale"]) == (2, 1)
     assert body["files"][1] == {"file": "vkontakte.xml", "modified": None, "fresh": False, "error": "файла нет"}
     assert sent == [([checks[1]], 2)]
+    assert len(night_checks) == 2
+    assert [record["check_name"] for record in night_checks] == ["Выгрузка 1С (tovar_out_new.xml)",
+                                                                 "vkontakte.xml"]
+    assert [record["status"] for record in night_checks] == ["ok", "missing"]
+    assert night_checks[1]["age_hours"] is None
+    assert night_checks[0]["checked_at"] is not None
+    assert night_checks[0]["checked_at"] == night_checks[1]["checked_at"]
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Ночная проверка файлов"
+    assert task_runs[0]["schedule_time"] == "02:00"
+    assert task_runs[0]["status"] == "error"
+    assert task_runs[0]["details"] == "Проверено: 2 · Не обновилось: 1 | vkontakte.xml"
+    assert task_runs[0]["error_message"] is None
 
 
-def test_check_pricelists_all_fresh(client, monkeypatch):
+def test_check_pricelists_all_fresh(client, monkeypatch, task_runs, night_checks):
     sent = []
-    monkeypatch.setattr(pricelists, "check_files", lambda: [FileCheck("vkontakte.xml", modified=datetime.now())])
+    checks = [FileCheck("vkontakte.xml", modified=datetime.now()),
+              FileCheck("2gisoutputinstock.yml", modified=datetime.now())]
+    monkeypatch.setattr(pricelists, "check_files", lambda: checks)
     monkeypatch.setattr(pricelists, "notify_freshness", lambda stale, total, moment: sent.append(stale))
 
     response = client.post("/api/v1/checkpricelists")
 
     assert response.json()["stale"] == 0
     assert sent == []
+    assert len(night_checks) == 2
+    assert [record["status"] for record in night_checks] == ["ok", "ok"]
+    assert night_checks[0]["checked_at"] is not None
+    assert night_checks[0]["checked_at"] == night_checks[1]["checked_at"]
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Ночная проверка файлов"
+    assert task_runs[0]["schedule_time"] == "02:00"
+    assert task_runs[0]["status"] == "ok"
+    assert task_runs[0]["details"] == "Проверено: 2 · Не обновилось: 0"
+    assert task_runs[0]["error_message"] is None

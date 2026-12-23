@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database.engine import get_products_session
-from database.dashboard_db import log_task_run
+from database.dashboard_db import log_night_check, log_task_run
 from services.doublegis import create_2gis_pricelist, DOUBLEGIS_FILE
 from services.drom import create_drom_pricelists, DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE
 from services.vk import create_vk_pricelist, VK_FILE
 from services.avito import create_avito_pricelist, AVITO_FILE, AVITO_TOFIX_FILE
 from services.notifications import notify_pricelist, notify_pricelist_error, format_count, notify_freshness
-from services.freshness import check_files, stale_files
+from services.freshness import age_hours, check_files, check_status, stale_files
 from schemas.modelresponse import (DromPricelistsResponse, PricelistsResponse, AvitoPricelistsResponse,
                                    CheckPricelistsResponse, FileCheckResponse)
 
@@ -25,6 +25,7 @@ DROM_TASK = "Обновление прайс-листа Дром"
 AVITO_TASK = "Обновление прайс-листа Авито"
 VK_TASK = "Обновление прайс-листа ВК"
 DOUBLEGIS_TASK = "Обновление прайс-листа 2ГИС"
+NIGHT_CHECK_TASK = "Ночная проверка файлов"
 
 
 # Функция записи запуска ручки в базу дашборда
@@ -135,7 +136,7 @@ def createpricelistavito(session: Session = Depends(get_products_session)):
                  description="Ничего не запускает: смотрит время изменения выгрузки 1С (PRODUCTSFILE, по SMB) "
                              "и шести файлов в папке прайс-листов. Изменён больше суток назад, нет файла или "
                              "нет доступа — файл не обновился, приходит карточка в Telegram. Всё обновилось — "
-                             "только строка в журнале. Запускается в 02:00")
+                             "только строка в журнале. Результат пишется в базу дашборда. Запускается в 02:00")
 def checkpricelists():
     now = datetime.datetime.now()
     checks = check_files()
@@ -147,6 +148,14 @@ def checkpricelists():
             logger.warning(f"Ночная проверка: {check.title} не обновился — {reason}")
         notify_freshness(stale, len(checks), now)
     logger.info(f"Ночная проверка файлов: проверено {len(checks)}, не обновилось {len(stale)}")
+    # Одно время на весь пакет: дашборд выбирает последний пакет по checked_at
+    checked_at = now.isoformat(timespec="seconds")
+    for check in checks:
+        log_night_check(check.title, check_status(check, now), age_hours(check, now), checked_at=checked_at)
+    details = f"Проверено: {len(checks)} · Не обновилось: {len(stale)}"
+    if stale:
+        details += f" | {', '.join(c.title for c in stale)}"
+    _log_run(NIGHT_CHECK_TASK, "02:00", now.isoformat(), "error" if stale else "ok", details=details)
     return CheckPricelistsResponse(checked=len(checks),
                                    stale=len(stale),
                                    files=[FileCheckResponse(file=check.title,

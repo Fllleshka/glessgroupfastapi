@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from services import freshness
-from services.freshness import check_files, stale_files, FileCheck, local_mtime
+from services.freshness import check_files, stale_files, FileCheck, local_mtime, check_status, age_hours
 from services.smb import SmbUnavailableError, SmbFileNotFoundError
 
 NOW = datetime(2026, 12, 12, 2, 0)
@@ -71,3 +71,27 @@ def test_check_files_local(tmp_path):
     by_title = {check.title: check for check in checks}
     assert by_title["vkontakte.xml"].modified is not None
     assert by_title["2gisoutputinstock.yml"].missing is True
+
+
+# Статус файла для дашборда: все четыре исхода
+@pytest.mark.parametrize("check, expected", [
+    (FileCheck("vkontakte.xml", modified=datetime(2026, 12, 23, 1, 0)), "ok"),
+    (FileCheck("vkontakte.xml", modified=datetime(2026, 12, 21, 1, 0)), "stale"),
+    (FileCheck("vkontakte.xml", missing=True), "missing"),
+    (FileCheck("vkontakte.xml", error="нет доступа"), "error"),
+])
+def test_check_status(check, expected):
+    now = datetime(2026, 12, 23, 2, 0)
+    assert check_status(check, now) == expected
+
+
+# Возраст файла в часах с одним знаком; без времени изменения — None
+@pytest.mark.parametrize("modified, expected", [
+    (datetime(2026, 12, 23, 1, 0), 1.0),
+    (datetime(2026, 12, 21, 23, 45), 26.2),
+    (datetime(2026, 12, 23, 0, 20), 1.7),
+    (None, None),
+])
+def test_age_hours(modified, expected):
+    now = datetime(2026, 12, 23, 2, 0)
+    assert age_hours(FileCheck("vkontakte.xml", modified=modified), now) == expected
