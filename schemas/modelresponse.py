@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 from datetime import date, datetime
+from typing import Literal
 
 class CallCenterResponse(BaseModel):
     result: bool
@@ -92,3 +93,75 @@ class CheckPricelistsResponse(BaseModel):
     checked: int
     stale: int
     files: list[FileCheckResponse]
+
+
+# Последний запуск задачи по расписанию
+class TaskRunItem(BaseModel):
+    task_name: str
+    schedule_time: str
+    started_at: datetime
+    finished_at: datetime | None
+    status: Literal["ok", "error"]
+    details: str | None
+    error_message: str | None
+    # Ежедневная задача не запускалась больше 26 часов
+    overdue: bool
+
+# Результат одной ночной проверки
+class NightCheckItem(BaseModel):
+    check_name: str
+    status: str
+    age_hours: float | None
+    checked_at: datetime
+
+# Баланс рекламного кабинета с прогнозом
+class BalanceItem(BaseModel):
+    platform: Literal["avito", "drom", "yandex_direct"]
+    title: str
+    amount: int
+    checked_at: datetime
+    daily_spend: int | None
+    days_left: int | None
+    day_change: int | None
+    status: Literal["ok", "low", "unknown"]
+
+# Фото сотрудника за прошлую неделю
+class PrevWeekPerson(BaseModel):
+    person: str
+    photos: int
+
+# Итоги прошлой недели (суббота–пятница)
+class PrevWeekBlock(BaseModel):
+    label: str
+    total: int
+    people: list[PrevWeekPerson]
+
+# Фото сотрудника за текущую неделю
+class CurrentWeekPerson(BaseModel):
+    person: str
+    week_photos: int
+    week_numbers: int
+    today_photos: int
+    last_upload: datetime
+
+# Текущая неделя: с субботы 00:00 до сейчас
+class CurrentWeekBlock(BaseModel):
+    since: datetime
+    total_photos: int
+    total_numbers: int
+    today_photos: int
+    people: list[CurrentWeekPerson]
+
+# Раздел фото
+class PhotosBlock(BaseModel):
+    prev_week: PrevWeekBlock
+    current_week: CurrentWeekBlock
+
+# Всё для дашборда; раздел, который не удалось собрать, равен None
+class DashboardResponse(BaseModel):
+    generated_at: datetime
+    tasks: list[TaskRunItem] | None
+    night_checks: list[NightCheckItem] | None
+    balances: list[BalanceItem] | None
+    photos: PhotosBlock | None
+    errors: list[str]

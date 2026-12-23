@@ -1,4 +1,5 @@
 ﻿from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 # Импорт локального веб сервера
 import uvicorn
@@ -19,8 +20,13 @@ from routers.pricelists import pricelists
 from routers.balances import balances
 # Импорт роутера фото товаров
 from routers.photos import photos
+# Импорт роутера дашборда директора
+from routers.dashboard import dashboard
 # Импорт версии приложения (VERSION_BASE + число коммитов)
 from version import app_version
+
+# Сайты, которым браузер разрешает читать ответы API из JavaScript (CORS): статичный дашборд
+DASHBOARD_ORIGINS = ["https://local.gless.group"]
 
 
 def routers(app: FastAPI) -> None:
@@ -32,6 +38,7 @@ def routers(app: FastAPI) -> None:
     app.include_router(pricelists, prefix="/api/v1", tags=["Прайс листы"])
     app.include_router(balances, prefix="/api/v1", tags=["Балансы"])
     app.include_router(photos, prefix="/api/v1", tags=["Фото товаров"])
+    app.include_router(dashboard, prefix="/api/v1", tags=["Дашборд"])
 
 def mainapp() -> FastAPI:
     # Создаем папки:
@@ -43,6 +50,10 @@ def mainapp() -> FastAPI:
         version=app_version(),
         docs_url="/documentation",
         lifespan=lifespan)
+
+    # Разрешаем дашборду читать данные; credentials — для будущего входа по cookie
+    app.add_middleware(CORSMiddleware, allow_origins=DASHBOARD_ORIGINS, allow_methods=["GET"],
+                       allow_credentials=True)
 
     app.mount("/static", StaticFiles(directory = staticdir), name = "static")
 
