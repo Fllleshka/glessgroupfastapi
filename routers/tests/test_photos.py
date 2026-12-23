@@ -40,6 +40,26 @@ def databases(app):
     app.dependency_overrides.pop(get_users_session, None)
 
 
+# Записи в базу дашборда в тестах ручек не делаем, а собираем аргументы вызовов в список
+@pytest.fixture(autouse=True)
+def task_runs(monkeypatch):
+    runs = []
+    monkeypatch.setattr(photos, "log_task_run", lambda **kwargs: runs.append(kwargs))
+    return runs
+
+
+# Функция проверки единственной записи о запуске схем EPC
+def assert_epc_run(task_runs, status, details=None, error_message=None):
+    assert len(task_runs) == 1
+    run = task_runs[0]
+    assert run["task_name"] == "Схемы из каталога Mazda EPC"
+    assert run["schedule_time"] == "00:45"
+    assert run["status"] == status
+    assert run["details"] == details
+    assert run["error_message"] == error_message
+    assert run["started_at"] <= run["finished_at"]
+
+
 # Google Sheets: подменённый лист, записи собираются в список
 class FakeSheet:
     def __init__(self, values=None):
@@ -288,7 +308,7 @@ def epc(folders, monkeypatch):
     return folders
 
 
-def test_epcphotos(client, epc, monkeypatch):
+def test_epcphotos(client, epc, monkeypatch, task_runs):
     report = EpcPhotosReport(created=3, removed=1, kept=10, not_found=2, pending=5, waiting=4, errors=["7: ValueError: плохой TIF"])
     monkeypatch.setattr(photos, "create_epc_photos", lambda session: report)
 
@@ -298,9 +318,10 @@ def test_epcphotos(client, epc, monkeypatch):
     assert response.json() == {"created": 3, "removed": 1, "kept": 10, "not_found": 2, "pending": 5, "waiting": 4, "total": 13,
                                "errors": ["7: ValueError: плохой TIF"]}
     assert epc.sent == [("epc", 3)]
+    assert_epc_run(task_runs, "ok", details="Создано: 3 · Удалено: 1 · Не найдено: 2 · Ошибок: 1")
 
 
-def test_epcphotos_catalog_error(client, epc, monkeypatch):
+def test_epcphotos_catalog_error(client, epc, monkeypatch, task_runs):
     def broken(session):
         raise EpcCatalogError("В .env не задан EPCFOLDER")
 
@@ -311,9 +332,10 @@ def test_epcphotos_catalog_error(client, epc, monkeypatch):
     assert response.status_code == 503
     assert response.json()["detail"] == "В .env не задан EPCFOLDER"
     assert epc.sent == [("epc_error", "В .env не задан EPCFOLDER")]
+    assert_epc_run(task_runs, "error", error_message="В .env не задан EPCFOLDER")
 
 
-def test_epcphotos_unexpected_error(client, epc, monkeypatch):
+def test_epcphotos_unexpected_error(client, epc, monkeypatch, task_runs):
     def broken(session):
         raise RuntimeError("сбой")
 
@@ -323,3 +345,4 @@ def test_epcphotos_unexpected_error(client, epc, monkeypatch):
 
     assert response.status_code == 500
     assert epc.sent == [("epc_error", "RuntimeError: сбой")]
+    assert_epc_run(task_runs, "error", error_message="RuntimeError: сбой")
