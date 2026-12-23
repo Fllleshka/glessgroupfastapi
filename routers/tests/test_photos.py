@@ -40,11 +40,16 @@ def databases(app):
     app.dependency_overrides.pop(get_users_session, None)
 
 
-# Записи в базу дашборда в тестах ручек не делаем, а собираем аргументы вызовов в список
+# Запуски задач в базу дашборда не пишем, а собираем; сигнатура как у log_run
 @pytest.fixture(autouse=True)
 def task_runs(monkeypatch):
     runs = []
-    monkeypatch.setattr(photos, "log_task_run", lambda **kwargs: runs.append(kwargs))
+
+    def fake_log_run(task_name, schedule_time, started, status, details=None, error_message=None):
+        runs.append({"task_name": task_name, "schedule_time": schedule_time, "started": started,
+                     "status": status, "details": details, "error_message": error_message})
+
+    monkeypatch.setattr(photos, "log_run", fake_log_run)
     return runs
 
 
@@ -57,7 +62,7 @@ def assert_epc_run(task_runs, status, details=None, error_message=None):
     assert run["status"] == status
     assert run["details"] == details
     assert run["error_message"] == error_message
-    assert run["started_at"] <= run["finished_at"]
+    assert datetime.fromisoformat(run["started"]) <= datetime.now()
 
 
 # Google Sheets: подменённый лист, записи собираются в список

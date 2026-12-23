@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from config import get_settings
-from database.dashboard_db import log_task_run
+from database.dashboard_db import log_run
 from database.engine import databasedir, get_products_session, get_users_session
 from database.models import Users
 from schemas.modelresponse import (ProcessPhotosResponse, ComparePhotosResponse, PhotoSlotResponse,
@@ -33,20 +33,6 @@ STATE_FILE = databasedir / "photos_state.json"
 photos_lock = threading.Lock()
 # Название задачи на дашборде
 EPC_TASK = "Схемы из каталога Mazda EPC"
-
-
-# Функция записи запуска задачи по расписанию в базу дашборда
-def _log_run(task_name: str, schedule_time: str, started: str, status: str,
-             details: str | None = None, error_message: str | None = None) -> None:
-    log_task_run(
-        task_name=task_name,
-        schedule_time=schedule_time,
-        started_at=started,
-        finished_at=datetime.now().isoformat(),
-        status=status,
-        details=details,
-        error_message=error_message,
-    )
 
 
 # Папки на 215 (MAIN1CFOLDER, в ней 1–5 и папка для разбора) и на 35 (PHOTOFOLDER, папки сайта)
@@ -211,12 +197,12 @@ def epcphotos(session: Session = Depends(get_products_session)):
     except EpcCatalogError as e:
         logger.warning(f"Схемы EPC не созданы: {e}")
         notify_epc_photos_error(str(e))
-        _log_run(EPC_TASK, "00:45", started, "error", error_message=str(e))
+        log_run(EPC_TASK, "00:45", started, "error", error_message=str(e))
         raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
         logger.exception("Схемы EPC не созданы")
         notify_epc_photos_error(f"{type(e).__name__}: {e}")
-        _log_run(EPC_TASK, "00:45", started, "error", error_message=f"{type(e).__name__}: {e}")
+        log_run(EPC_TASK, "00:45", started, "error", error_message=f"{type(e).__name__}: {e}")
         raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
 
     logger.info(f"Схемы EPC: создано {report.created}, удалено {report.removed}, оставлено {report.kept}, "
@@ -224,7 +210,7 @@ def epcphotos(session: Session = Depends(get_products_session)):
     for line in report.errors:
         logger.warning(f"Схема EPC {line}")
     notify_epc_photos(report)
-    _log_run(EPC_TASK, "00:45", started, "ok",
+    log_run(EPC_TASK, "00:45", started, "ok",
              details=f"Создано: {report.created} · Удалено: {report.removed} · "
                      f"Не найдено: {report.not_found} · Ошибок: {len(report.errors)}")
     return EpcPhotosResponse(created=report.created,

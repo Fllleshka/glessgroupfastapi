@@ -79,6 +79,20 @@ def log_task_run(
         logger.warning(f"Не удалось записать запуск задачи «{task_name}» в базу дашборда", exc_info=True)
 
 
+# Функция записи запуска ручки по расписанию: finished_at — момент вызова
+def log_run(task_name: str, schedule_time: str, started: str, status: str,
+            details: str | None = None, error_message: str | None = None) -> None:
+    log_task_run(
+        task_name=task_name,
+        schedule_time=schedule_time,
+        started_at=started,
+        finished_at=datetime.now().isoformat(),
+        status=status,
+        details=details,
+        error_message=error_message,
+    )
+
+
 # Функция записи состояния прайс-листа площадки в pricelist_status
 def log_pricelist(
     platform: str,

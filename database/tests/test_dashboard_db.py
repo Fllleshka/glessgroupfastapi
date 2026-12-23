@@ -126,3 +126,18 @@ def test_write_failure_is_swallowed(tmp_path, monkeypatch, caplog, write):
         write(dashboard_db)
 
     assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+# log_run пишет одну строку с переданными значениями и проставляет finished_at
+def test_log_run(dashboard):
+    started = datetime.now().isoformat()
+
+    dashboard.log_run("Дром", "01:00", started, "error", details="подробности", error_message="нет доступа")
+
+    runs = dashboard.get_latest_task_runs()
+    assert len(runs) == 1
+    run = runs[0]
+    assert (run["task_name"], run["schedule_time"], run["started_at"], run["status"],
+            run["details"], run["error_message"]) == ("Дром", "01:00", started, "error",
+                                                      "подробности", "нет доступа")
+    assert datetime.fromisoformat(started) <= datetime.fromisoformat(run["finished_at"])

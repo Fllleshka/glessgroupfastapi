@@ -3,7 +3,7 @@ import requests
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
-from datetime import date
+from datetime import date, datetime
 
 from database.engine import UsersBase, get_users_session
 from database.models import Users
@@ -25,6 +25,31 @@ def telegram_messages(monkeypatch):
                             ([(r.name, r.status, r.ok) for r in results], not_in_schedule)))
     monkeypatch.setattr(callcenter, "notify_callcenter_error", lambda reason: messages.append(reason))
     return messages
+
+
+# Запуски задач в базу дашборда не пишем, а собираем; сигнатура как у log_run
+@pytest.fixture(autouse=True)
+def task_runs(monkeypatch):
+    runs = []
+
+    def fake_log_run(task_name, schedule_time, started, status, details=None, error_message=None):
+        runs.append({"task_name": task_name, "schedule_time": schedule_time, "started": started,
+                     "status": status, "details": details, "error_message": error_message})
+
+    monkeypatch.setattr(callcenter, "log_run", fake_log_run)
+    return runs
+
+
+# Функция проверки единственной записи о запуске
+def assert_activation_run(task_runs, status, details=None, error_message=None):
+    assert len(task_runs) == 1
+    run = task_runs[0]
+    assert run["task_name"] == "Активация менеджеров call-центра"
+    assert run["schedule_time"] == "00:30"
+    assert run["status"] == status
+    assert run["details"] == details
+    assert run["error_message"] == error_message
+    assert datetime.fromisoformat(run["started"]) <= datetime.now()
 
 
 # Короткий номер менеджера, который есть в тестовой базе
@@ -171,7 +196,7 @@ def test_wrong_method_returns_405(client, url, status):
     assert response.status_code == 405
 
 # Тест активации менеджеров
-def test_activate_managers(client, test_db, beeline_calls, monkeypatch):
+def test_activate_managers(client, test_db, beeline_calls, monkeypatch, task_runs):
     monkeypatch.setattr(callcenter, "load_month_schedule", lambda year, month: FAKE_SCHEDULE)
 
     response = client.post("/api/v1/activatemanagersonday")
@@ -180,9 +205,12 @@ def test_activate_managers(client, test_db, beeline_calls, monkeypatch):
     body = response.json()
     assert sorted(beeline_calls) == [(105, "ONLINE"), (106, "OFFLINE")]
     assert body["not_in_schedule"] == []
+    assert_activation_run(task_runs, "ok",
+                          details="Включено: 1 · Выключено: 1 · Нет в графике: 0 · Ошибок: 0")
 
 # Тест активации менеджеров человека нет в графике
-def test_activate_managers_not_in_schedule(client, test_db, beeline_calls, monkeypatch, telegram_messages):
+def test_activate_managers_not_in_schedule(client, test_db, beeline_calls, monkeypatch, telegram_messages,
+                                           task_runs):
     monkeypatch.setattr(callcenter, "load_month_schedule", lambda year, month: {"ИВАНОВ И.И.": ["9"] * 31})
 
     response = client.post("/api/v1/activatemanagersonday")
@@ -192,9 +220,11 @@ def test_activate_managers_not_in_schedule(client, test_db, beeline_calls, monke
     assert sorted(beeline_calls) == [(105, "ONLINE")]
     assert body["not_in_schedule"] == ["Петров П.П."]
     assert telegram_messages == [([("Иванов И.И.", "ONLINE", True)], ["Петров П.П."])]
+    assert_activation_run(task_runs, "ok",
+                          details="Включено: 1 · Выключено: 0 · Нет в графике: 1 · Ошибок: 0")
 
 # Beeline не ответил по одному менеджеру: ручка всё равно доходит до конца
-def test_activate_managers_beeline_error(client, test_db, monkeypatch):
+def test_activate_managers_beeline_error(client, test_db, monkeypatch, task_runs):
     monkeypatch.setattr(callcenter, "load_month_schedule", lambda year, month: FAKE_SCHEDULE)
 
     def flaky_set_agent_status(shortnumber, status):
@@ -210,6 +240,8 @@ def test_activate_managers_beeline_error(client, test_db, monkeypatch):
     body = response.json()
     oks = {result["name"]: result["ok"] for result in body["results"]}
     assert oks == {"Иванов И.И.": True, "Петров П.П.": False}
+    assert_activation_run(task_runs, "error",
+                          details="Включено: 1 · Выключено: 0 · Нет в графике: 0 · Ошибок: 1")
 
 
 # График недоступен: ручка отвечает ошибкой и никого не переключает
@@ -220,7 +252,7 @@ def test_activate_managers_beeline_error(client, test_db, monkeypatch):
     (MonthNotFoundError, 404),
 ])
 def test_activate_managers_schedule_error(client, test_db, beeline_calls, monkeypatch, telegram_messages,
-                                         error, expected_status):
+                                         task_runs, error, expected_status):
     def broken_load_month_schedule(year, month):
         raise error("тестовая ошибка графика")
 
@@ -231,6 +263,7 @@ def test_activate_managers_schedule_error(client, test_db, beeline_calls, monkey
     assert response.status_code == expected_status
     assert beeline_calls == []
     assert telegram_messages == ["тестовая ошибка графика"]
+    assert_activation_run(task_runs, "error", error_message="тестовая ошибка графика")
 
 
 # График читается за текущий месяц, если параметры не переданы

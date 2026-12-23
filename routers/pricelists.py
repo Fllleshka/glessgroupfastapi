@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from database.engine import get_products_session
-from database.dashboard_db import log_night_check, log_task_run
+from database.dashboard_db import log_night_check, log_run
 from services.doublegis import create_2gis_pricelist, DOUBLEGIS_FILE
 from services.drom import create_drom_pricelists, DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE
 from services.vk import create_vk_pricelist, VK_FILE
@@ -28,20 +28,6 @@ DOUBLEGIS_TASK = "Обновление прайс-листа 2ГИС"
 NIGHT_CHECK_TASK = "Ночная проверка файлов"
 
 
-# Функция записи запуска ручки в базу дашборда
-def _log_run(task_name: str, schedule_time: str, started: str, status: str,
-             details: str | None = None, error_message: str | None = None) -> None:
-    log_task_run(
-        task_name=task_name,
-        schedule_time=schedule_time,
-        started_at=started,
-        finished_at=datetime.datetime.now().isoformat(),
-        status=status,
-        details=details,
-        error_message=error_message,
-    )
-
-
 @pricelists.post("/createpricelistdrom",
                  summary="Формируем прайс листы для Дрома",
                  response_model=DromPricelistsResponse,
@@ -54,14 +40,14 @@ def createpricelistdrom(session: Session = Depends(get_products_session)):
         notify_pricelist("Прайс-листы Дрома обновлены",
                          [DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE],
                          [f"В наличии: {format_count(in_stock)}", f"Под заказ: {format_count(on_request)}"])
-        _log_run(DROM_TASK, "01:00", started, "ok", details=f"В наличии: {in_stock} | Под заказ: {on_request}")
+        log_run(DROM_TASK, "01:00", started, "ok", details=f"В наличии: {in_stock} | Под заказ: {on_request}")
         return DromPricelistsResponse(
             in_stock=in_stock,
             on_request=on_request)
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-листы Дрома")
         notify_pricelist_error("Прайс-листы Дрома НЕ сформированы", [DROM_IN_STOCK_FILE, DROM_ON_REQUEST_FILE], str(e))
-        _log_run(DROM_TASK, "01:00", started, "error", error_message=str(e))
+        log_run(DROM_TASK, "01:00", started, "error", error_message=str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistvk",
@@ -74,14 +60,14 @@ def createpricelistvk(session: Session = Depends(get_products_session)):
         offers = create_vk_pricelist(session, datetime.datetime.now())
         logger.info(f"Прайс-лист ВК сформирован: {offers} позиций")
         notify_pricelist("Прайс-лист ВК обновлён", [VK_FILE], [f"Позиций: {format_count(offers)}"])
-        _log_run(VK_TASK, "01:20", started, "ok", details=f"Позиций: {offers}")
+        log_run(VK_TASK, "01:20", started, "ok", details=f"Позиций: {offers}")
         return PricelistsResponse(
             offers=offers,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист ВК")
         notify_pricelist_error("Прайс-лист ВК НЕ сформирован", [VK_FILE], str(e))
-        _log_run(VK_TASK, "01:20", started, "error", error_message=str(e))
+        log_run(VK_TASK, "01:20", started, "error", error_message=str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelist2gis",
@@ -94,14 +80,14 @@ def createpricelist2gis(session: Session = Depends(get_products_session)):
         offers = create_2gis_pricelist(session, datetime.datetime.now())
         logger.info(f"Прайс-лист 2ГИС сформирован: {offers} позиций")
         notify_pricelist("Прайс-лист 2ГИС обновлён", [DOUBLEGIS_FILE], [f"Позиций: {format_count(offers)}"])
-        _log_run(DOUBLEGIS_TASK, "01:30", started, "ok", details=f"Позиций: {offers}")
+        log_run(DOUBLEGIS_TASK, "01:30", started, "ok", details=f"Позиций: {offers}")
         return PricelistsResponse(
             offers=offers,
         )
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист 2ГИС")
         notify_pricelist_error("Прайс-лист 2ГИС НЕ сформирован", [DOUBLEGIS_FILE], str(e))
-        _log_run(DOUBLEGIS_TASK, "01:30", started, "error", error_message=str(e))
+        log_run(DOUBLEGIS_TASK, "01:30", started, "error", error_message=str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 @pricelists.post("/createpricelistavito",
@@ -118,7 +104,7 @@ def createpricelistavito(session: Session = Depends(get_products_session)):
                          [AVITO_FILE, AVITO_TOFIX_FILE],
                          [f"Позиций: {format_count(offers)}",
                           f"На исправление: {format_count(to_fix)} → {AVITO_TOFIX_FILE}"])
-        _log_run(AVITO_TASK, "01:10", started, "ok", details=f"Позиций: {offers} | На исправление: {to_fix}")
+        log_run(AVITO_TASK, "01:10", started, "ok", details=f"Позиций: {offers} | На исправление: {to_fix}")
         return AvitoPricelistsResponse(
             offers=offers,
             to_fix=to_fix,
@@ -126,7 +112,7 @@ def createpricelistavito(session: Session = Depends(get_products_session)):
     except OSError as e:
         logger.exception("Не удалось сформировать прайс-лист Авито")
         notify_pricelist_error("Прайс-лист Авито НЕ сформирован", [AVITO_FILE], str(e))
-        _log_run(AVITO_TASK, "01:10", started, "error", error_message=str(e))
+        log_run(AVITO_TASK, "01:10", started, "error", error_message=str(e))
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
@@ -155,7 +141,7 @@ def checkpricelists():
     details = f"Проверено: {len(checks)} · Не обновилось: {len(stale)}"
     if stale:
         details += f" | {', '.join(c.title for c in stale)}"
-    _log_run(NIGHT_CHECK_TASK, "02:00", now.isoformat(), "error" if stale else "ok", details=details)
+    log_run(NIGHT_CHECK_TASK, "02:00", now.isoformat(), "error" if stale else "ok", details=details)
     return CheckPricelistsResponse(checked=len(checks),
                                    stale=len(stale),
                                    files=[FileCheckResponse(file=check.title,

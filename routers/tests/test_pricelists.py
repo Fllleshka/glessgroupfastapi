@@ -16,11 +16,16 @@ def telegram_messages(monkeypatch):
                         lambda header, files, reason: messages.append((header, files, reason)))
     return messages
 
-# Записи в базу дашборда в тестах ручек не делаем, а собираем аргументы вызовов в список
+# Запуски задач в базу дашборда не пишем, а собираем; сигнатура как у log_run
 @pytest.fixture(autouse=True)
 def task_runs(monkeypatch):
     runs = []
-    monkeypatch.setattr(pricelists, "log_task_run", lambda **kwargs: runs.append(kwargs))
+
+    def fake_log_run(task_name, schedule_time, started, status, details=None, error_message=None):
+        runs.append({"task_name": task_name, "schedule_time": schedule_time, "started": started,
+                     "status": status, "details": details, "error_message": error_message})
+
+    monkeypatch.setattr(pricelists, "log_run", fake_log_run)
     return runs
 
 # Ночные проверки тоже не пишем в базу, а собираем; сигнатура как у log_night_check
