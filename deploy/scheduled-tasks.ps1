@@ -32,7 +32,7 @@ $Jobs = @(
     @{ Name = 'Чистка журналов';  Script = 'cleanup-logs.ps1';            At = '04:30' },
     # Разбор фото: без повторов и без карточки о сбое — через час он запустится снова
     @{ Name = 'Разбор фото товаров'; Path = '/api/v1/processphotos';    At = '00:00'; Hourly = $true; Attempts = 1; NoNotify = $true },
-    @{ Name = 'Фото за неделю';   Path = '/api/v1/weeklyphotos';        At = '02:00'; Weekly = 'Saturday' },
+    @{ Name = 'Фото за неделю';   Path = '/api/v1/weeklyphotos';        At = '02:10'; Weekly = 'Saturday' },
     # Telegram на сервере закрыт провайдером — прокси mihomo. Прямой запуск mihomo.exe не поднимал порт,
     # поэтому через cmd.exe с журналом
     @{ Name = 'Прокси для Telegram (mihomo)'; Program = 'cmd.exe'; AtStartup = $true;

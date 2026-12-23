@@ -347,7 +347,7 @@ def build_week_update(values: dict[str, list], summary: WeekSummary) -> list[dic
 
 
 # Блок 2 после недельной сводки: счётчики — фото текущей недели (с субботы 00:00 до запуска), а не
-# накопленные с начала. Обнулять нельзя: разборы с 00:00 до запуска в 02:00 уже относятся к новой неделе.
+# накопленные с начала. Обнулять нельзя: разборы с 00:00 до запуска в 02:10 уже относятся к новой неделе.
 # block — прочитанный "G2:H7"; кого нет в списке (и ненайденные) — в «Неопределено»
 def build_counters_update(block: list, current: WeekSummary, moment: datetime) -> list[dict]:
     names = [surname(cell(block, i)) for i in range(6)]
