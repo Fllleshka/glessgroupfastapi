@@ -34,7 +34,8 @@ function Write-Journal([string]$Text) {
 function Invoke-Endpoint {
     $bodyFile = New-TemporaryFile
     $errFile = New-TemporaryFile
-    $code = & curl.exe -sS -X POST --max-time $TimeoutSec `
+    # на сервере задан HTTPS_PROXY (mihomo для Telegram) — к своему сайту ходим напрямую
+    $code = & curl.exe -sS --noproxy '*' -X POST --max-time $TimeoutSec `
         -H "Content-Length: 0" `
         --stderr $errFile.FullName `
         -o $bodyFile.FullName -w '%{http_code}' "$BaseUrl$Path"

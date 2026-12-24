@@ -93,7 +93,8 @@ function Add-LocalBinding {
 function Test-Healthy {
     for ($i = 1; $i -le 10; $i++) {
         Start-Sleep 3
-        $out = & curl.exe -fsS --max-time 15 --resolve "${HostName}:443:127.0.0.1" "https://$HostName/api/v1/health"
+        # на сервере задан HTTPS_PROXY (mihomo для Telegram) — к своему сайту ходим напрямую
+        $out = & curl.exe -fsS --noproxy '*' --max-time 15 --resolve "${HostName}:443:127.0.0.1" "https://$HostName/api/v1/health"
         if ($LASTEXITCODE -eq 0 -and ($out | Out-String) -match '"status":\s*"ok"') { return $true }
         Write-Host "   попытка $i — сервис пока не отвечает"
     }
