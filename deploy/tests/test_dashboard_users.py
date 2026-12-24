@@ -38,7 +38,7 @@ def test_add(monkeypatch, capsys):
 
 @pytest.mark.parametrize("passwords, message", [
     ((PASSWORD, PASSWORD + "x"), "не совпадают"),
-    (("123456789", "123456789"), "Пароль должен быть от 10"),
+    (("", ""), "Пароль должен быть от 1 до 256"),
 ])
 def test_add_rejected(monkeypatch, capsys, passwords, message):
     enter(monkeypatch, *passwords)

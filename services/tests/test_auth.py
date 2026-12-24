@@ -65,7 +65,9 @@ def test_create_user(db):
     with pytest.raises(sqlite3.IntegrityError):
         auth.create_user("director", PASSWORD)
     with pytest.raises(ValueError):
-        auth.create_user("short", "123456789")
+        auth.create_user("short", "")
+    auth.create_user("short", "7")
+    assert auth.authenticate("short", "7", NOW).user.login == "short"
     with pytest.raises(ValueError):
         auth.create_user("  ", PASSWORD)
 
