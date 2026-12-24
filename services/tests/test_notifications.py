@@ -9,7 +9,7 @@ from services.notifications import balance_message, days_word, notify_balance
 from services.balances import BalanceForecast
 from decimal import Decimal
 from services.notifications import notify_pricelist, notify_products, notify_products_error
-from services.notifications import freshness_message
+from services.notifications import freshness_message, login_locked_message
 from services.freshness import FileCheck
 
 MOMENT = datetime(2026, 12, 9, 17, 43)
@@ -204,3 +204,12 @@ def test_freshness_message_unavailable():
                                                    "• vkontakte.xml — недоступен: Отказано в доступе\n"
                                                    "Не обновилось: 2 из 7\n"
                                                    "12.12.2026 02:00")
+
+
+# ---------- Вход на дашборд ----------
+
+def test_login_locked_message():
+    assert login_locked_message("director", MOMENT) == ("🔒 Дашборд: вход заблокирован\n"
+                                                        "Логин: director\n"
+                                                        "Слишком много неверных паролей подряд, блокировка на 15 минут.\n"
+                                                        "09.12.2026 17:43")

@@ -443,3 +443,15 @@ def freshness_message(stale: list, total: int, moment: datetime) -> str:
 
 def notify_freshness(stale: list, total: int, moment: datetime) -> None:
     notify(lambda: freshness_message(stale, total, moment))
+
+
+# ---------- Вход на дашборд ----------
+
+# Карточка о блокировке учётной записи после неудачных попыток. Пароль сюда не попадает
+def login_locked_message(login: str, moment: datetime) -> str:
+    return "\n".join(["🔒 Дашборд: вход заблокирован", f"Логин: {login}",
+                      "Слишком много неверных паролей подряд, блокировка на 15 минут.", format_time(moment)])
+
+
+def notify_login_locked(login: str) -> None:
+    notify(lambda: login_locked_message(login, datetime.now()))

@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
 from database.engine import get_balances_session, get_products_session
+from routers.auth import require_session
 from schemas.modelresponse import (BalanceItem, DashboardResponse, NightCheckItem, PhotosBlock,
                                    TaskRunItem)
 from services.dashboard import load_balances, load_night_checks, load_photos, load_tasks
@@ -31,9 +32,11 @@ def build_section(name: str, model: type, build: Callable[[], object], errors: l
 @dashboard.get("/dashboard",
                summary="Данные для дашборда директора",
                response_model=DashboardResponse,
+               dependencies=[Depends(require_session)],
                description="Всё для страницы local.gless.group одним запросом: задачи по расписанию, ночная "
                            "проверка прайс-листов, балансы рекламных кабинетов и фото за две недели. Только "
-                           "чтение. Раздел, который не удалось собрать, равен null, причина — в errors")
+                           "чтение. Раздел, который не удалось собрать, равен null, причина — в errors. "
+                           "Нужен вход (cookie из POST /api/v1/auth/login)")
 def get_dashboard(balances_session: Session = Depends(get_balances_session),
                   products_session: Session = Depends(get_products_session)):
     now = datetime.now()

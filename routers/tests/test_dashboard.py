@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from database.engine import get_balances_session, get_products_session
 from main import mainapp
 from routers import dashboard
+from routers.auth import require_session
 
 TASKS = [{"task_name": "Прайс Дром", "schedule_time": "01:00", "started_at": "2026-12-23T01:00:00",
           "finished_at": "2026-12-23T01:02:00", "status": "ok", "details": "Позиций: 5",
@@ -29,6 +30,8 @@ def api(monkeypatch):
     app = mainapp()
     app.dependency_overrides[get_balances_session] = lambda: None
     app.dependency_overrides[get_products_session] = lambda: None
+    # Вход проверяется отдельно, в test_auth.py
+    app.dependency_overrides[require_session] = lambda: None
     monkeypatch.setattr(dashboard, "load_tasks", lambda now: TASKS)
     monkeypatch.setattr(dashboard, "load_night_checks", lambda: CHECKS)
     monkeypatch.setattr(dashboard, "load_balances", lambda session: BALANCES)

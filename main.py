@@ -22,6 +22,8 @@ from routers.balances import balances
 from routers.photos import photos
 # Импорт роутера дашборда директора
 from routers.dashboard import dashboard
+# Импорт роутера входа на дашборд
+from routers.auth import auth
 # Импорт версии приложения (VERSION_BASE + число коммитов)
 from version import app_version
 
@@ -39,6 +41,7 @@ def routers(app: FastAPI) -> None:
     app.include_router(balances, prefix="/api/v1", tags=["Балансы"])
     app.include_router(photos, prefix="/api/v1", tags=["Фото товаров"])
     app.include_router(dashboard, prefix="/api/v1", tags=["Дашборд"])
+    app.include_router(auth, prefix="/api/v1", tags=["Вход"])
 
 def mainapp() -> FastAPI:
     # Создаем папки:
@@ -51,9 +54,9 @@ def mainapp() -> FastAPI:
         docs_url="/documentation",
         lifespan=lifespan)
 
-    # Разрешаем дашборду читать данные; credentials — для будущего входа по cookie
-    app.add_middleware(CORSMiddleware, allow_origins=DASHBOARD_ORIGINS, allow_methods=["GET"],
-                       allow_credentials=True)
+    # Разрешаем дашборду читать данные и входить по cookie
+    app.add_middleware(CORSMiddleware, allow_origins=DASHBOARD_ORIGINS, allow_methods=["GET", "POST"],
+                       allow_headers=["Content-Type"], allow_credentials=True)
 
     app.mount("/static", StaticFiles(directory = staticdir), name = "static")
 
