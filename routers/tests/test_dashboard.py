@@ -21,6 +21,12 @@ PHOTOS = {
                      "people": [{"person": "Киреев В.В.", "week_photos": 10, "week_numbers": 3,
                                  "today_photos": 2, "last_upload": "2026-12-23T09:15:00"}]},
 }
+COMMITS = {"week": 1, "month": 2, "items": [
+    {"repo": "glessgroupfastapi", "sha": "ce85cff", "committed_at": "2026-12-23T18:40:00",
+     "subject": "Дашборд: лента коммитов", "body": "Данные пишутся при деплое."},
+    {"repo": "glessgroup-local", "sha": "0804de3", "committed_at": "2026-12-10T09:05:00",
+     "subject": "Версия 1.4", "body": None},
+]}
 
 
 # Своё приложение без lifespan (TestClient без with): базы не создаются и не открываются.
@@ -36,6 +42,7 @@ def api(monkeypatch):
     monkeypatch.setattr(dashboard, "load_night_checks", lambda: CHECKS)
     monkeypatch.setattr(dashboard, "load_balances", lambda session: BALANCES)
     monkeypatch.setattr(dashboard, "load_photos", lambda session, now: PHOTOS)
+    monkeypatch.setattr(dashboard, "load_commits", lambda now: COMMITS)
     return TestClient(app)
 
 
@@ -45,7 +52,8 @@ def test_dashboard(api):
     assert response.status_code == 200
     body = response.json()
     assert datetime.fromisoformat(body.pop("generated_at")) <= datetime.now()
-    assert body == {"tasks": TASKS, "night_checks": CHECKS, "balances": BALANCES, "photos": PHOTOS, "errors": []}
+    assert body == {"tasks": TASKS, "night_checks": CHECKS, "balances": BALANCES, "photos": PHOTOS,
+                    "commits": COMMITS, "errors": []}
 
 
 def broken(*args):
@@ -57,6 +65,7 @@ def broken(*args):
     ("night_checks", "load_night_checks"),
     ("balances", "load_balances"),
     ("photos", "load_photos"),
+    ("commits", "load_commits"),
 ])
 def test_dashboard_broken_section(api, monkeypatch, section, loader):
     monkeypatch.setattr(dashboard, loader, broken)
@@ -67,7 +76,7 @@ def test_dashboard_broken_section(api, monkeypatch, section, loader):
     body = response.json()
     assert body[section] is None
     assert body["errors"] == [f"{section}: RuntimeError: нет базы"]
-    others = {"tasks", "night_checks", "balances", "photos"} - {section}
+    others = {"tasks", "night_checks", "balances", "photos", "commits"} - {section}
     assert all(body[name] is not None for name in others)
 
 

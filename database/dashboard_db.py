@@ -63,6 +63,15 @@ CREATE TABLE IF NOT EXISTS dashboard_sessions (
     expires_at TEXT NOT NULL,
     last_seen_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS commits (
+    repo TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    committed_at TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    body TEXT,
+    PRIMARY KEY (repo, sha)
+);
 """
 
 
@@ -200,6 +209,31 @@ def get_task_history(task_name: str, days: int = 7) -> list[dict]:
         "ORDER BY started_at DESC",
         (task_name, since),
     )
+
+
+# ---------- Коммиты развёрнутых репозиториев ----------
+
+
+# Функция записи коммитов репозитория одной транзакцией (повторная запись того же sha обновляет строку).
+# Ошибки sqlite не глушатся: о них сообщает deploy/record_commits.py
+def save_commits(repo: str, rows: list[dict]) -> None:
+    with closing(sqlite3.connect(dashboarddata)) as conn:
+        with conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO commits (repo, sha, committed_at, subject, body) VALUES (?, ?, ?, ?, ?)",
+                [(repo, row["sha"], row["committed_at"], row["subject"], row["body"]) for row in rows],
+            )
+
+
+# Функция получения последних коммитов обоих репозиториев, от новых к старым.
+# При равном времени сохраняется порядок записи, то есть порядок git log
+def get_commits(limit: int = 100) -> list[dict]:
+    return _select("SELECT * FROM commits ORDER BY committed_at DESC, rowid ASC LIMIT ?", (limit,))
+
+
+# Функция подсчёта коммитов начиная с момента since_iso (включительно)
+def count_commits_since(since_iso: str) -> int:
+    return _select("SELECT COUNT(*) AS total FROM commits WHERE committed_at >= ?", (since_iso,))[0]["total"]
 
 
 # ---------- Вход на дашборд: пользователи и сессии ----------

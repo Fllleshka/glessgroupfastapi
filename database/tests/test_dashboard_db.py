@@ -141,3 +141,57 @@ def test_log_run(dashboard):
             run["details"], run["error_message"]) == ("Дром", "01:00", started, "error",
                                                       "подробности", "нет доступа")
     assert datetime.fromisoformat(started) <= datetime.fromisoformat(run["finished_at"])
+
+
+# Строка коммита с типовыми значениями
+def commit(sha, committed_at, subject="тема", body=None):
+    return {"sha": sha, "committed_at": committed_at, "subject": subject, "body": body}
+
+
+# Коммиты обоих репозиториев вперемешку, от новых к старым; limit обрезает старые
+def test_get_commits_order_and_limit(dashboard):
+    dashboard.save_commits("glessgroupfastapi", [commit("a2", "2026-12-23T10:00:00", body="тело"),
+                                                 commit("a1", "2026-12-20T10:00:00")])
+    dashboard.save_commits("glessgroup-local", [commit("b1", "2026-12-21T10:00:00")])
+
+    assert [(r["repo"], r["sha"], r["body"]) for r in dashboard.get_commits()] == [
+        ("glessgroupfastapi", "a2", "тело"), ("glessgroup-local", "b1", None), ("glessgroupfastapi", "a1", None)]
+    assert [r["sha"] for r in dashboard.get_commits(2)] == ["a2", "b1"]
+
+
+# При равном времени остаётся порядок git log (как передали)
+def test_get_commits_same_time(dashboard):
+    rows = [commit("f", "2026-12-23T10:00:00"), commit("a", "2026-12-23T10:00:00")]
+    dashboard.save_commits("glessgroupfastapi", rows)
+    dashboard.save_commits("glessgroupfastapi", rows)
+
+    assert [r["sha"] for r in dashboard.get_commits()] == ["f", "a"]
+
+
+# Повторная запись того же (repo, sha) обновляет строку; тот же sha в другом репозитории — отдельная
+def test_save_commits_upsert(dashboard):
+    dashboard.save_commits("glessgroupfastapi", [commit("a1", "2026-12-20T10:00:00", "старая тема")])
+    dashboard.save_commits("glessgroupfastapi", [commit("a1", "2026-12-20T10:00:00", "новая тема")])
+    dashboard.save_commits("glessgroup-local", [commit("a1", "2026-12-19T10:00:00")])
+
+    assert [(r["repo"], r["subject"]) for r in dashboard.get_commits()] == [
+        ("glessgroupfastapi", "новая тема"), ("glessgroup-local", "тема")]
+
+
+# Граница периода включается
+def test_count_commits_since(dashboard):
+    dashboard.save_commits("glessgroupfastapi", [commit("a1", "2026-12-16T11:59:59"),
+                                                 commit("a2", "2026-12-16T12:00:00")])
+    dashboard.save_commits("glessgroup-local", [commit("b1", "2026-12-23T10:00:00")])
+
+    assert dashboard.count_commits_since("2026-12-16T12:00:00") == 2
+    assert dashboard.count_commits_since("2027-01-01T00:00:00") == 0
+
+
+# Ошибка записи пробрасывается, а пачка откатывается целиком
+def test_save_commits_raises_and_rolls_back(dashboard):
+    with pytest.raises(sqlite3.IntegrityError):
+        dashboard.save_commits("glessgroupfastapi", [commit("a1", "2026-12-20T10:00:00"),
+                                                     commit("a2", "2026-12-20T10:00:00", subject=None)])
+
+    assert dashboard.get_commits() == []

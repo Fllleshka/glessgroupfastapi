@@ -7,7 +7,8 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from database.dashboard_db import get_latest_night_checks, get_latest_task_runs
+from database.dashboard_db import (count_commits_since, get_commits, get_latest_night_checks,
+                                   get_latest_task_runs)
 from database.models import BalanceHistory, PhotoUpload, PhotoWeek
 from services.balances import balance_forecast
 from services.photo_stats import UNKNOWN, week_bounds, week_label, week_summary
@@ -114,6 +115,18 @@ def current_week_block(uploads: Iterable[tuple[str | None, int, datetime]], week
     }
 
 
+# Функция сборки блока коммитов: rows — строки из таблицы commits (от новых к старым), sha сокращается до 7 знаков
+def commits_block(rows: Iterable[Mapping], week: int, month: int) -> dict:
+    items = [{
+        "repo": row["repo"],
+        "sha": row["sha"][:7],
+        "committed_at": datetime.fromisoformat(row["committed_at"]),
+        "subject": row["subject"],
+        "body": row["body"],
+    } for row in rows]
+    return {"week": week, "month": month, "items": items}
+
+
 # ---------- Чтение из баз (только чтение, ничего не сохраняется) ----------
 
 # Функция получения задач из базы дашборда
@@ -124,6 +137,13 @@ def load_tasks(now: datetime) -> list[dict]:
 # Функция получения последнего пакета ночных проверок
 def load_night_checks() -> list[dict]:
     return get_latest_night_checks()
+
+
+# Функция получения блока коммитов: счётчики за 7 и 30 дней и лента из последних ста
+def load_commits(now: datetime) -> dict:
+    week, month = (count_commits_since((now - timedelta(days=days)).isoformat(timespec="seconds"))
+                   for days in (7, 30))
+    return commits_block(get_commits(100), week, month)
 
 
 # Функция получения балансов из balance_history

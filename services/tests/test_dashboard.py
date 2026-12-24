@@ -150,3 +150,30 @@ def test_load_balances_reads_only(balances_session):
 
     assert [(i["amount"], i["day_change"], i["daily_spend"], i["days_left"]) for i in items] == [(2000, -1000, 1000, 2)]
     assert balances_session.query(BalanceHistory).count() == 2
+
+
+def commit_row(sha: str, committed_at: str) -> dict:
+    return {"repo": "glessgroup-local", "sha": sha, "committed_at": committed_at, "subject": "Правка",
+            "body": None}
+
+
+def test_commits_block():
+    rows = [commit_row("0804de31b89f1c224f733cd28d452f0c4e62d56b", "2026-12-23T10:00:00")]
+
+    assert dashboard.commits_block(rows, 1, 4) == {"week": 1, "month": 4, "items": [{
+        "repo": "glessgroup-local", "sha": "0804de3", "committed_at": datetime(2026, 12, 23, 10, 0),
+        "subject": "Правка", "body": None}]}
+
+
+# Неделя и месяц — ровно 7 и 30 суток назад, граница включается; чтение из базы подменено
+def test_load_commits_periods(monkeypatch):
+    rows = [commit_row(str(i) * 40, (NOW - age).isoformat()) for i, age in enumerate([
+        timedelta(0), timedelta(days=7), timedelta(days=7, seconds=1),
+        timedelta(days=30), timedelta(days=30, seconds=1)])]
+    monkeypatch.setattr(dashboard, "count_commits_since",
+                        lambda since: sum(row["committed_at"] >= since for row in rows))
+    monkeypatch.setattr(dashboard, "get_commits", lambda limit: rows[:limit])
+
+    block = dashboard.load_commits(NOW.replace(microsecond=500000))
+
+    assert (block["week"], block["month"], len(block["items"])) == (2, 4, 5)

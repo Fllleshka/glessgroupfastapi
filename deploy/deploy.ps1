@@ -7,7 +7,8 @@
     1. проверка, что в рабочей копии сервера нет ручных правок;
     2. резервная копия баз SQLite;
     3. переход на коммит, номер сборки в файл VERSION, остановка пула, pip install, запуск пула;
-    4. проверка /api/v1/health, затем задачи Планировщика (scheduled-tasks.ps1 новой версии);
+    4. проверка /api/v1/health, затем задачи Планировщика (scheduled-tasks.ps1 новой версии)
+       и запись коммитов для дашборда (record_commits.py);
     5. если /health не прошёл — откат на прежний коммит (VERSION тоже пересчитывается).
 
   Итог пишется в GITHUB_OUTPUT (result = ok | tasks_failed | rollback | rollback_failed | error,
@@ -152,6 +153,20 @@ if ($healthy) {
         Write-Host "::error::Задачи Планировщика не обновлены: $($_.Exception.Message)"
         Write-Result 'tasks_failed' $_.Exception.Message
         exit 1
+    }
+    # Лента коммитов на дашборде. Не записалась — деплой всё равно успешен
+    Step 'Коммиты для дашборда'
+    try {
+        Push-Location $App
+        try {
+            # -X utf8 — чтобы кириллица в логе Actions не превращалась в кракозябры
+            & $Python -X utf8 -m deploy.record_commits --repo glessgroupfastapi --path $App
+            if ($LASTEXITCODE -ne 0) { throw "record_commits завершился с кодом $LASTEXITCODE" }
+        }
+        finally { Pop-Location }
+    }
+    catch {
+        Write-Host "::warning::Коммиты для дашборда не записаны: $($_.Exception.Message)"
     }
     Step 'Готово'
     Write-Result 'ok'

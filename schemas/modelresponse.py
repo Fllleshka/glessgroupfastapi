@@ -157,6 +157,20 @@ class PhotosBlock(BaseModel):
     prev_week: PrevWeekBlock
     current_week: CurrentWeekBlock
 
+# Один коммит развёрнутого репозитория
+class CommitItem(BaseModel):
+    repo: Literal["glessgroupfastapi", "glessgroup-local"]
+    sha: str
+    committed_at: datetime
+    subject: str
+    body: str | None
+
+# Лента коммитов: сколько за 7 и 30 дней и последние сто, от новых к старым
+class CommitsBlock(BaseModel):
+    week: int
+    month: int
+    items: list[CommitItem]
+
 # Всё для дашборда; раздел, который не удалось собрать, равен None
 class DashboardResponse(BaseModel):
     generated_at: datetime
@@ -164,4 +178,5 @@ class DashboardResponse(BaseModel):
     night_checks: list[NightCheckItem] | None
     balances: list[BalanceItem] | None
     photos: PhotosBlock | None
+    commits: CommitsBlock | None
     errors: list[str]

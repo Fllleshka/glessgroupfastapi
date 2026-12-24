@@ -8,9 +8,9 @@ from sqlalchemy.orm import Session
 
 from database.engine import get_balances_session, get_products_session
 from routers.auth import require_session
-from schemas.modelresponse import (BalanceItem, DashboardResponse, NightCheckItem, PhotosBlock,
-                                   TaskRunItem)
-from services.dashboard import load_balances, load_night_checks, load_photos, load_tasks
+from schemas.modelresponse import (BalanceItem, CommitsBlock, DashboardResponse, NightCheckItem,
+                                   PhotosBlock, TaskRunItem)
+from services.dashboard import load_balances, load_commits, load_night_checks, load_photos, load_tasks
 
 # Объявление роутера дашборда
 dashboard = APIRouter()
@@ -34,8 +34,8 @@ def build_section(name: str, model: type, build: Callable[[], object], errors: l
                response_model=DashboardResponse,
                dependencies=[Depends(require_session)],
                description="Всё для страницы local.gless.group одним запросом: задачи по расписанию, ночная "
-                           "проверка прайс-листов, балансы рекламных кабинетов и фото за две недели. Только "
-                           "чтение. Раздел, который не удалось собрать, равен null, причина — в errors. "
+                           "проверка прайс-листов, балансы рекламных кабинетов, фото за две недели и лента "
+                           "коммитов. Только чтение. Раздел, который не удалось собрать, равен null, причина — в errors. "
                            "Нужен вход (cookie из POST /api/v1/auth/login)")
 def get_dashboard(balances_session: Session = Depends(get_balances_session),
                   products_session: Session = Depends(get_products_session)):
@@ -47,5 +47,6 @@ def get_dashboard(balances_session: Session = Depends(get_balances_session),
         night_checks=build_section("night_checks", list[NightCheckItem], load_night_checks, errors),
         balances=build_section("balances", list[BalanceItem], lambda: load_balances(balances_session), errors),
         photos=build_section("photos", PhotosBlock, lambda: load_photos(products_session, now), errors),
+        commits=build_section("commits", CommitsBlock, lambda: load_commits(now), errors),
         errors=errors,
     )
