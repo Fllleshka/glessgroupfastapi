@@ -20,19 +20,6 @@ def telegram_messages(monkeypatch):
     return messages
 
 
-# Запуски задач в базу дашборда не пишем, а собираем; сигнатура как у log_run
-@pytest.fixture(autouse=True)
-def task_runs(monkeypatch):
-    runs = []
-
-    def fake_log_run(task_name, schedule_time, started, status, details=None, error_message=None):
-        runs.append({"task_name": task_name, "schedule_time": schedule_time, "started": started,
-                     "status": status, "details": details, "error_message": error_message})
-
-    monkeypatch.setattr(products, "log_run", fake_log_run)
-    return runs
-
-
 # Функция проверки единственной записи о запуске
 def assert_sync_run(task_runs, status, details=None, error_message=None):
     assert len(task_runs) == 1

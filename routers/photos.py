@@ -8,9 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from config import get_settings
-from database.dashboard_db import log_run
 from database.engine import databasedir, get_products_session, get_users_session
 from database.models import Users
+from database.task_run import TaskRun
 from schemas.modelresponse import (ProcessPhotosResponse, ComparePhotosResponse, PhotoSlotResponse,
                                    WeeklyPhotosResponse, EpcPhotosResponse)
 from services.photo_stats import (people_by_sid, save_run, run_uploads, run_card_data, sync_sheets,
@@ -191,33 +191,31 @@ def comparephotos(sync: bool = False):
                          "появились или которые пропали из 1С, картинки удаляет. Готовые не перерисовывает. "
                          "Карточка с итогом приходит в Telegram каждый раз. Запускается ежедневно в 00:45")
 def epcphotos(session: Session = Depends(get_products_session)):
-    started = datetime.now().isoformat()
-    try:
-        report = create_epc_photos(session)
-    except EpcCatalogError as e:
-        logger.warning(f"Схемы EPC не созданы: {e}")
-        notify_epc_photos_error(str(e))
-        log_run(EPC_TASK, "00:45", started, "error", error_message=str(e))
-        raise HTTPException(status_code=503, detail=str(e)) from e
-    except Exception as e:
-        logger.exception("Схемы EPC не созданы")
-        notify_epc_photos_error(f"{type(e).__name__}: {e}")
-        log_run(EPC_TASK, "00:45", started, "error", error_message=f"{type(e).__name__}: {e}")
-        raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
+    with TaskRun(EPC_TASK, "00:45") as run:
+        try:
+            report = create_epc_photos(session)
+        except EpcCatalogError as e:
+            logger.warning(f"Схемы EPC не созданы: {e}")
+            notify_epc_photos_error(str(e))
+            run.error(str(e))
+            raise HTTPException(status_code=503, detail=str(e)) from e
+        except Exception as e:
+            logger.exception("Схемы EPC не созданы")
+            notify_epc_photos_error(f"{type(e).__name__}: {e}")
+            raise HTTPException(status_code=500, detail=f"{type(e).__name__}: {e}") from e
 
-    logger.info(f"Схемы EPC: создано {report.created}, удалено {report.removed}, оставлено {report.kept}, "
-                f"не найдено {report.not_found}, ошибок {len(report.errors)}")
-    for line in report.errors:
-        logger.warning(f"Схема EPC {line}")
-    notify_epc_photos(report)
-    log_run(EPC_TASK, "00:45", started, "ok",
-             details=f"Создано: {report.created} · Удалено: {report.removed} · "
-                     f"Не найдено: {report.not_found} · Ошибок: {len(report.errors)}")
-    return EpcPhotosResponse(created=report.created,
-                             removed=report.removed,
-                             kept=report.kept,
-                             not_found=report.not_found,
-                             pending=report.pending,
-                             waiting=report.waiting,
-                             total=report.total,
-                             errors=report.errors)
+        logger.info(f"Схемы EPC: создано {report.created}, удалено {report.removed}, оставлено {report.kept}, "
+                    f"не найдено {report.not_found}, ошибок {len(report.errors)}")
+        for line in report.errors:
+            logger.warning(f"Схема EPC {line}")
+        notify_epc_photos(report)
+        run.ok(f"Создано: {report.created} · Удалено: {report.removed} · "
+               f"Не найдено: {report.not_found} · Ошибок: {len(report.errors)}")
+        return EpcPhotosResponse(created=report.created,
+                                 removed=report.removed,
+                                 kept=report.kept,
+                                 not_found=report.not_found,
+                                 pending=report.pending,
+                                 waiting=report.waiting,
+                                 total=report.total,
+                                 errors=report.errors)

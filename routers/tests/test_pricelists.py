@@ -16,18 +16,6 @@ def telegram_messages(monkeypatch):
                         lambda header, files, reason: messages.append((header, files, reason)))
     return messages
 
-# Запуски задач в базу дашборда не пишем, а собираем; сигнатура как у log_run
-@pytest.fixture(autouse=True)
-def task_runs(monkeypatch):
-    runs = []
-
-    def fake_log_run(task_name, schedule_time, started, status, details=None, error_message=None):
-        runs.append({"task_name": task_name, "schedule_time": schedule_time, "started": started,
-                     "status": status, "details": details, "error_message": error_message})
-
-    monkeypatch.setattr(pricelists, "log_run", fake_log_run)
-    return runs
-
 # Ночные проверки тоже не пишем в базу, а собираем; сигнатура как у log_night_check
 @pytest.fixture(autouse=True)
 def night_checks(monkeypatch):
@@ -232,3 +220,20 @@ def test_check_pricelists_all_fresh(client, monkeypatch, task_runs, night_checks
     assert task_runs[0]["status"] == "ok"
     assert task_runs[0]["details"] == "Проверено: 2 · Не обновилось: 0"
     assert task_runs[0]["error_message"] is None
+
+
+# Непредвиденное исключение тоже должно попасть на дашборд, иначе там останется вчерашний «ok»
+def test_create_price_list_drom_unexpected_error(client, monkeypatch, task_runs):
+    def broken_drom(session: Session, generated_at: datetime):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(pricelists, "create_drom_pricelists", broken_drom)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        client.post("/api/v1/createpricelistdrom")
+
+    assert len(task_runs) == 1
+    assert task_runs[0]["task_name"] == "Обновление прайс-листа Дром"
+    assert task_runs[0]["schedule_time"] == "01:00"
+    assert task_runs[0]["status"] == "error"
+    assert task_runs[0]["error_message"] == "RuntimeError: boom"

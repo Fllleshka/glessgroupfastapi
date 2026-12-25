@@ -9,19 +9,6 @@ from services.drom_balance import DromBalanceError, DROM_SESSION_EXPIRED
 from services.balances import BalanceForecast
 
 
-# Запуски задач в базу дашборда не пишем, а собираем; сигнатура как у log_run
-@pytest.fixture(autouse=True)
-def task_runs(monkeypatch):
-    runs = []
-
-    def fake_log_run(task_name, schedule_time, started, status, details=None, error_message=None):
-        runs.append({"task_name": task_name, "schedule_time": schedule_time, "started": started,
-                     "status": status, "details": details, "error_message": error_message})
-
-    monkeypatch.setattr(balances, "log_run", fake_log_run)
-    return runs
-
-
 # Функция проверки единственной записи о запуске
 def assert_balance_run(task_runs, task_name, schedule_time, status, details=None, error_message=None):
     assert len(task_runs) == 1
@@ -121,3 +108,17 @@ def test_balance_yandex_direct(client, monkeypatch, fake, task_runs):
     assert calls["saved"] == [("yandex_direct", Decimal("15000"))]
     assert calls["notify"] == [("yandex_direct", forecast, [111])]
     assert_balance_run(task_runs, "Проверка баланса Яндекс Директ", "11:10", "ok", details="Баланс получен")
+
+
+# Сбой после получения баланса (история, прогноз) тоже записывается на дашборд
+def test_balance_unexpected_error(client, monkeypatch, fake, task_runs):
+    def broken_save(session, platform, amount, now):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(balances, "fetch_avito_balance", lambda: Decimal("2900"))
+    monkeypatch.setattr(balances, "save_and_forecast", broken_save)
+
+    with pytest.raises(RuntimeError, match="boom"):
+        client.post("/api/v1/balanceavito")
+
+    assert_balance_run(task_runs, "Проверка баланса Авито", "11:00", "error", error_message="RuntimeError: boom")

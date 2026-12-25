@@ -40,19 +40,6 @@ def databases(app):
     app.dependency_overrides.pop(get_users_session, None)
 
 
-# Запуски задач в базу дашборда не пишем, а собираем; сигнатура как у log_run
-@pytest.fixture(autouse=True)
-def task_runs(monkeypatch):
-    runs = []
-
-    def fake_log_run(task_name, schedule_time, started, status, details=None, error_message=None):
-        runs.append({"task_name": task_name, "schedule_time": schedule_time, "started": started,
-                     "status": status, "details": details, "error_message": error_message})
-
-    monkeypatch.setattr(photos, "log_run", fake_log_run)
-    return runs
-
-
 # Функция проверки единственной записи о запуске схем EPC
 def assert_epc_run(task_runs, status, details=None, error_message=None):
     assert len(task_runs) == 1
@@ -351,3 +338,20 @@ def test_epcphotos_unexpected_error(client, epc, monkeypatch, task_runs):
     assert response.status_code == 500
     assert epc.sent == [("epc_error", "RuntimeError: сбой")]
     assert_epc_run(task_runs, "error", error_message="RuntimeError: сбой")
+
+
+# Длинный многострочный текст ошибки на дашборде обрезается, а в ответе и в Telegram остаётся целиком
+def test_epcphotos_long_error_is_shortened(client, epc, monkeypatch, task_runs):
+    message = "сбой " + "x" * 400 + "\n[SQL: SELECT 1]"
+
+    def broken(session):
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(photos, "create_epc_photos", broken)
+
+    response = client.post("/api/v1/epcphotos")
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == f"RuntimeError: {message}"
+    assert epc.sent == [("epc_error", f"RuntimeError: {message}")]
+    assert_epc_run(task_runs, "error", error_message="RuntimeError: сбой " + "x" * 280 + "…")
