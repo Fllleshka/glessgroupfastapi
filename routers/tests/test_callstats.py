@@ -121,3 +121,27 @@ def test_beeline_error(client, test_db, periods, monkeypatch, telegram_messages,
     assert "внутренняя подробность" not in response.text
     assert telegram_messages[0].startswith("API Билайн:")
     assert task_runs[0]["status"] == "error"
+
+
+# Дозаполнение прошлых дней: notify=false — без карточки, запуск в журнале остаётся
+def test_no_notify(client, test_db, periods, monkeypatch, telegram_messages, task_runs):
+    monkeypatch.setattr(call_stats, "write_days", lambda days, collected, opener=None: None)
+
+    response = client.post("/api/v1/callstats?day=2026-12-23&notify=false")
+
+    assert response.status_code == 200
+    assert telegram_messages == []
+    assert task_runs[0]["status"] == "ok"
+
+
+def test_no_notify_error(client, test_db, periods, monkeypatch, telegram_messages, task_runs):
+    def broken(date_from, date_to):
+        raise requests.Timeout("долго")
+
+    monkeypatch.setattr(call_stats, "fetch_calls", broken)
+
+    response = client.post("/api/v1/callstats?day=2026-12-23&notify=false")
+
+    assert response.status_code == 502
+    assert telegram_messages == []
+    assert task_runs[0]["status"] == "error"

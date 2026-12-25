@@ -166,9 +166,11 @@ def activate_managers_on_day(session: Session = Depends(get_users_session)):
 @call_center.post("/callstats", response_model=CallStatsResponse, summary="Статистика звонков за день",
                   description="Звонки из Билайна за день (по Омску) и за соседние дни — в базу; по дню считаются "
                               "принятые и пропущенные на 6080, пропущенные без перезвона и звонки менеджеров. "
-                              "Строки за этот и предыдущий день пишутся в Google Sheets (лист «Звонки»), "
-                              "карточка — в Telegram. Запускается ежедневно в 00:15")
+                              "Колонки этого и предыдущего дня пишутся в Google Sheets (лист «Звонки»), "
+                              "карточка — в Telegram. notify=false — без карточек в Telegram (и о статистике, "
+                              "и об ошибке), для дозаполнения прошлых дней. Запускается ежедневно в 00:15")
 def collect_call_stats(day: date | None = None,
+                       notify: bool = True,
                        session: Session = Depends(get_products_session),
                        users_session: Session = Depends(get_users_session)):
     with TaskRun(CALL_STATS_TASK, "00:15") as run:
@@ -182,11 +184,13 @@ def collect_call_stats(day: date | None = None,
             logger.exception("Статистика звонков не собрана")
             # Текст ошибки requests содержит адрес запроса — наружу его не отдаём
             reason = str(e) if isinstance(e, BeelineApiError) else type(e).__name__
-            notify_call_stats_error(f"API Билайн: {reason}")
+            if notify:
+                notify_call_stats_error(f"API Билайн: {reason}")
             run.error(f"API Билайн: {reason}")
             raise HTTPException(status_code=502, detail="Не удалось получить звонки из Билайна") from e
 
-        notify_call_stats(lambda: card_text(stats))
+        if notify:
+            notify_call_stats(lambda: card_text(stats))
         details = (f"{day:%d.%m.%Y}: в рабочее время {stats.work_total} · принято {stats.work_received} · "
                    f"без перезвона {len(stats.no_callback)}")
         if stats.sheets_error:

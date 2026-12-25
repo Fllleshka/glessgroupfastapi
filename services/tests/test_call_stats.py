@@ -8,8 +8,7 @@ from sqlalchemy import select
 from database.models import CallRecord
 from services import beeline, call_stats
 from services.call_stats import (OMSK, DayCallStats, ManagerDay, MissedCall, api_time, card_text, create_call_stats,
-                                 day_bounds, day_stats, find_row, header_rows, is_work_time, parse_call, save_calls,
-                                 sheet_row, talk_text, write_days)
+                                 day_bounds, day_stats, is_work_time, parse_call, save_calls, talk_text, write_days)
 
 # Среда
 DAY = date(2026, 12, 23)
@@ -223,117 +222,314 @@ def test_talk_text():
     assert [talk_text(s) for s in (0, 59, 3661)] == ["0:00:00", "0:00:59", "1:01:01"]
 
 
-def test_sheet_row():
-    row = sheet_row(card_stats(), datetime(2026, 12, 24, 0, 15))
+# ---------- Раскладка листа ----------
 
-    assert row == ["23.12.2026", "ср", 24, 21, 3, 88, 1, 7, 0,
-                   13, "0/0", "4/4", "0:26:11", "Р",
-                   8, "2/0", "1/3", "0:08:02", "?",
-                   0, "0/0", "0/0", "0:00:00", "О",
-                   "24.12.2026 00:15"]
-    assert [len(r) for r in header_rows(card_stats().managers)] == [len(row), len(row)]
+LABELS = call_stats.COMMON_LABELS
+BLOCK = call_stats.MANAGER_LABELS
+NAMES = ["Иванов", "Петров", "Сидоров"]
 
 
-def test_find_row():
-    column = [[""], ["Дата"], ["22.12.2026"], ["23.12.2026"]]
+def test_sheet_labels_round_trip():
+    labels = call_stats.sheet_labels(NAMES)
 
-    assert find_row(column, DAY) == 4
-    assert find_row(column, NEXT) == 5
-    assert find_row([], DAY) == 3
+    assert call_stats.read_titles(labels) == NAMES
+    assert labels[11:13] == ["Иванов", "Принял с 6080"]
+    assert labels[-1] == "Время сбора"
+    assert call_stats.read_titles(labels[:-1]) is None
+    assert call_stats.read_titles(["Что-то своё"]) is None
+
+
+def test_layout_managers():
+    managers = card_stats().managers
+
+    assert call_stats.layout_managers([], managers) == (NAMES, [11, 19, 27])
+    # Ушедший остаётся на месте, новые — в конце
+    assert call_stats.layout_managers(["Петров", "Ушедший"], managers) == (
+        ["Петров", "Ушедший", "Иванов", "Сидоров"], [27, 11, 35])
+    # Однофамилец получает блок с коротким ФИО
+    namesakes = [ManagerDay("Иванов И.И.", 207), ManagerDay("Иванов П.П.", 210)]
+    assert call_stats.layout_managers(["Иванов"], namesakes)[0] == ["Иванов", "Иванов П.П."]
+
+
+def test_add_day_columns():
+    header = ["Показатель", "30.12.2026", "02.01.2027"]
+
+    assert call_stats.add_day_columns([], [DAY]) == (["Показатель", "23.12.2026"], [])
+    assert call_stats.add_day_columns(header, [date(2027, 1, 2)]) == (header, [])
+    assert call_stats.add_day_columns(header, [date(2027, 1, 3)]) == ([*header, "03.01.2027"], [])
+    # Порядок по дате, а не по тексту: смена года
+    assert call_stats.add_day_columns(header, [date(2027, 1, 1), date(2026, 12, 31)]) == (
+        ["Показатель", "30.12.2026", "31.12.2026", "01.01.2027", "02.01.2027"], [2, 3])
 
 
 # ---------- Google Sheets ----------
 
+# Лист в памяти: значения и фон по (строка, колонка), правила условного форматирования
 class FakeSheet:
     title = "Звонки"
     id = 5
 
-    def __init__(self, column_a=(), header=(), row_count=1000):
-        self.values = [list(column_a), list(header)]
+    def __init__(self, row_count=100, col_count=40):
         self.row_count = row_count
-        self.updates = []
-        self.added_rows = 0
+        self.col_count = col_count
+        self.values = {}
+        self.colors = {}
+        self.rules = []
+        self.merged = False
 
+    def set_rows(self, rows):
+        for r, row in enumerate(rows):
+            for c, value in enumerate(row):
+                if value != "":
+                    self.values[r, c] = value
+
+    # Как gspread: пустой хвост строк и колонок отрезан
     def batch_get(self, ranges):
         assert ranges == ["A:A", "1:2"]
-        return self.values
+        return [self.trim([self.row(r, 1) for r in range(self.row_count)]),
+                self.trim([self.row(r, self.col_count) for r in range(2)])]
 
-    def add_rows(self, count):
-        self.added_rows += count
+    def row(self, r, width):
+        return self.trim([self.values.get((r, c), "") for c in range(width)])
 
-    # Как gspread: дописывает имя листа в переданные словари
-    def batch_update(self, data, value_input_option=None):
-        assert value_input_option == "RAW"
-        self.updates.append([dict(item) for item in data])
-        for item in data:
-            item["range"] = f"'Звонки'!{item['range']}"
+    @staticmethod
+    def trim(items):
+        while items and items[-1] in ("", []):
+            items.pop()
+        return items
+
+    def column(self, c):
+        return self.trim([self.values.get((r, c), "") for r in range(self.row_count)])
+
+    def apply(self, request):
+        [(kind, body)] = request.items()
+        if kind == "insertDimension":
+            span = body["range"]
+            axis = 0 if span["dimension"] == "ROWS" else 1
+            start, count = span["startIndex"], span["endIndex"] - span["startIndex"]
+            assert start < (self.row_count, self.col_count)[axis]
+
+            def shift(key):
+                moved = list(key)
+                if moved[axis] >= start:
+                    moved[axis] += count
+                return tuple(moved)
+
+            self.values = {shift(key): value for key, value in self.values.items()}
+            self.colors = {shift(key): value for key, value in self.colors.items()}
+            self.grow(span["dimension"], count)
+        elif kind == "appendDimension":
+            self.grow(body["dimension"], body["length"])
+        elif kind == "unmergeCells":
+            self.merged = False
+        elif kind == "updateCells" and "range" in body:
+            self.values, self.colors = {}, {}
+        elif kind == "updateCells":
+            start = body["start"]
+            for offset, row in enumerate(body["rows"]):
+                key = (start["rowIndex"] + offset, start["columnIndex"])
+                assert key[0] < self.row_count and key[1] < self.col_count
+                self.values.pop(key, None)
+                for value in row["values"][0].get("userEnteredValue", {}).values():
+                    if value != "":
+                        self.values[key] = value
+        elif kind == "repeatCell":
+            grid = body["range"]
+            color = body["cell"]["userEnteredFormat"].get("backgroundColor")
+            if color:
+                for r in range(grid["startRowIndex"], grid["endRowIndex"]):
+                    for c in range(grid["startColumnIndex"], grid["endColumnIndex"]):
+                        self.colors[r, c] = color
+        elif kind == "addConditionalFormatRule":
+            self.rules.insert(body["index"], body["rule"])
+        elif kind == "deleteConditionalFormatRule":
+            del self.rules[body["index"]]
+
+    def grow(self, dimension, count):
+        if dimension == "ROWS":
+            self.row_count += count
+        else:
+            self.col_count += count
 
 
 class FakeSpreadsheet:
     def __init__(self, sheet=None):
         self.sheet = sheet
         self.created = []
-        self.formats = []
+        self.requests = []
 
     def worksheets(self):
         return [SimpleNamespace(title="Фотографии"), *([self.sheet] if self.sheet else [])]
 
     def add_worksheet(self, title, rows, cols):
         self.created.append((title, rows, cols))
-        self.sheet = FakeSheet()
+        self.sheet = FakeSheet(rows, cols)
         return self.sheet
 
+    def fetch_sheet_metadata(self, params=None):
+        return {"sheets": [{"properties": {"sheetId": self.sheet.id}, "conditionalFormats": list(self.sheet.rules)}]}
+
     def batch_update(self, body):
-        self.formats.append(body)
+        self.requests.append(body["requests"])
+        for request in body["requests"]:
+            self.sheet.apply(request)
 
 
 COLLECTED = datetime(2026, 12, 24, 0, 15)
 
 
+def day_of(day, managers=None):
+    stats = card_stats()
+    stats.day = day
+    if managers is not None:
+        stats.managers = managers
+    return stats
+
+
+def write(spreadsheet, *days):
+    return write_days(list(days), COLLECTED, lambda: spreadsheet)
+
+
 def test_write_days_creates_sheet():
     spreadsheet = FakeSpreadsheet()
-    previous = card_stats()
-    previous.day = date(2026, 12, 22)
 
-    assert write_days([previous, card_stats()], COLLECTED, lambda: spreadsheet) is None
+    assert write(spreadsheet, day_of(date(2026, 12, 22)), card_stats()) is None
 
-    assert spreadsheet.created == [("Звонки", 1000, 25)]
-    [updates] = spreadsheet.sheet.updates
-    assert [item["range"] for item in updates] == ["A1:Y2", "A3:Y3", "A4:Y4"]
-    assert updates[2]["values"][0][0] == "23.12.2026"
-    requests = spreadsheet.formats[0]["requests"]
-    assert len(requests) == 6
-    grey = requests[2]["repeatCell"]
-    assert grey["range"] == {"sheetId": 5, "startRowIndex": 2, "endRowIndex": 3,
-                             "startColumnIndex": 19, "endColumnIndex": 24}
-    assert grey["cell"]["userEnteredFormat"]["backgroundColor"] == call_stats.GREY
-
-
-def test_write_days_rewrites_row():
-    header = header_rows(card_stats().managers)
-    sheet = FakeSheet([[""], ["Дата"], ["23.12.2026"], ["24.12.2026"]], [header[0][:-1], header[1]], row_count=4)
-
-    assert write_days([card_stats()], COLLECTED, lambda: FakeSpreadsheet(sheet)) is None
-    assert [item["range"] for item in sheet.updates[0]] == ["A3:Y3"]
-    assert sheet.added_rows == 0
+    sheet = spreadsheet.sheet
+    assert spreadsheet.created == [("Звонки", 100, 40)]
+    assert len(spreadsheet.requests) == 2
+    assert sheet.column(0) == call_stats.sheet_labels(NAMES)
+    assert sheet.column(1)[:2] == ["22.12.2026", "вт"]
+    assert sheet.column(2) == ["23.12.2026", "ср", "", 24, 21, 3, 88, 1, "", 7, 0,
+                               "", 13, 0, 0, 4, 4, "0:26:11", "Р",
+                               "", 8, 2, 0, 1, 3, "0:08:02", "?",
+                               "", 0, 0, 0, 0, 0, "0:00:00", "О",
+                               "24.12.2026 00:15"]
+    # Выходной по графику — серые только его ячейки в колонке дня
+    assert [sheet.colors.get((row, 2)) for row in (27, 28, 34)] == [call_stats.BLUE, call_stats.GREY,
+                                                                    call_stats.GREY]
+    assert sheet.colors[12, 2] == call_stats.WHITE
+    assert [sheet.colors[row, 0] for row in (2, 8, 11, 19)] == [call_stats.BLUE] * 4
 
 
-def test_write_days_adds_rows():
-    sheet = FakeSheet(row_count=2)
+def test_write_days_same_column_on_recompute():
+    spreadsheet = FakeSpreadsheet()
+    write(spreadsheet, day_of(date(2026, 12, 22)), card_stats())
+    changed = card_stats()
+    changed.work_total = 30
+    changed.managers[2].worked = True
 
-    assert write_days([card_stats()], COLLECTED, lambda: FakeSpreadsheet(sheet)) is None
-    assert sheet.added_rows == 101
+    assert write(spreadsheet, changed, day_of(date(2026, 12, 24))) is None
+
+    sheet = spreadsheet.sheet
+    assert [sheet.values.get((0, c)) for c in range(1, 5)] == ["22.12.2026", "23.12.2026", "24.12.2026", None]
+    assert sheet.values[3, 2] == 30
+    assert sheet.colors[28, 2] == call_stats.WHITE
+    assert not any("insertDimension" in request for request in spreadsheet.requests[2])
 
 
-# Состав менеджеров изменился — таблицу не портим
-def test_write_days_other_managers():
-    header = header_rows(card_stats().managers[:2])
-    sheet = FakeSheet([[""], ["Дата"]], header)
+def test_write_days_inserts_earlier_day():
+    spreadsheet = FakeSpreadsheet()
+    write(spreadsheet, day_of(date(2026, 12, 30)), day_of(date(2027, 1, 2)))
 
-    reason = write_days([card_stats()], COLLECTED, lambda: FakeSpreadsheet(sheet))
+    assert write(spreadsheet, day_of(date(2026, 12, 31)), day_of(date(2027, 1, 1))) is None
+    assert write(spreadsheet, day_of(date(2026, 12, 1))) is None
 
-    assert "не совпадает" in reason
-    assert sheet.updates == []
+    sheet = spreadsheet.sheet
+    assert [sheet.values[0, c] for c in range(1, 6)] == [
+        "01.12.2026", "30.12.2026", "31.12.2026", "01.01.2027", "02.01.2027"]
+    assert sheet.column(0) == call_stats.sheet_labels(NAMES)
+
+
+def test_write_days_adds_columns():
+    spreadsheet = FakeSpreadsheet(FakeSheet(row_count=5, col_count=1))
+
+    assert write(spreadsheet, card_stats()) is None
+    assert spreadsheet.sheet.col_count == 2
+    assert spreadsheet.sheet.row_count == 36
+
+
+# Менеджер добавился позже: строки вставляются, старые данные не разъезжаются
+def test_write_days_new_manager():
+    spreadsheet = FakeSpreadsheet()
+    write(spreadsheet, day_of(date(2026, 12, 22), card_stats().managers[:2]))
+    before = spreadsheet.sheet.column(1)
+
+    assert write(spreadsheet, card_stats()) is None
+
+    sheet = spreadsheet.sheet
+    assert sheet.column(0) == call_stats.sheet_labels(NAMES)
+    old = sheet.column(1)
+    assert old[:27] == before[:27]
+    assert old[27:35] == [""] * 8
+    assert old[35] == before[27] == "24.12.2026 00:15"
+
+
+# Ушедший менеджер сохраняет строки и значения
+def test_write_days_departed_manager():
+    spreadsheet = FakeSpreadsheet()
+    write(spreadsheet, card_stats())
+    stats = card_stats()
+    del stats.managers[1]
+
+    assert write(spreadsheet, stats) is None
+    assert spreadsheet.sheet.column(0) == call_stats.sheet_labels(NAMES)
+    assert spreadsheet.sheet.values[20, 1] == 8
+
+
+def test_write_days_migrates_wide_layout():
+    sheet = FakeSheet(row_count=1000, col_count=25)
+    sheet.set_rows([["", "", "6080"], ["Дата", "День недели", "Всего"], ["23.12.2026", "ср", 24]])
+    sheet.colors = {(2, 19): call_stats.GREY}
+    sheet.merged = True
+    spreadsheet = FakeSpreadsheet(sheet)
+
+    assert write(spreadsheet, card_stats()) is None
+
+    assert not sheet.merged
+    assert sheet.column(0) == call_stats.sheet_labels(NAMES)
+    assert sheet.column(1)[0] == "23.12.2026"
+    assert sheet.column(2) == []
+    assert (2, 19) not in sheet.colors
+    assert not any("insertDimension" in request for request in spreadsheet.requests[0])
+
+
+def test_write_days_rules_not_duplicated():
+    spreadsheet = FakeSpreadsheet()
+    write(spreadsheet, card_stats())
+    foreign = {"ranges": [{"sheetId": 5, "startRowIndex": 20}]}
+    spreadsheet.sheet.rules.append(foreign)
+
+    write(spreadsheet, card_stats())
+    write(spreadsheet, card_stats())
+
+    rules = spreadsheet.sheet.rules
+    assert len(rules) == 4 and foreign in rules
+    formulas = sorted(rule["booleanRule"]["condition"]["values"][0]["userEnteredValue"]
+                      for rule in rules if rule is not foreign)
+    assert formulas == ["=ISNUMBER(B7)*(B7<90)", "=ISNUMBER(B7)*(B7>=90)", "=ISNUMBER(B8)*(B8>0)"]
+
+
+# Чужое содержимое листа не портим
+def test_write_days_unknown_content():
+    sheet = FakeSheet()
+    sheet.set_rows([["Мои заметки"]])
+    spreadsheet = FakeSpreadsheet(sheet)
+
+    assert "не распознано" in write(spreadsheet, card_stats())
+    assert spreadsheet.requests == []
+
+
+def test_write_days_style_error_is_not_fatal():
+    spreadsheet = FakeSpreadsheet()
+
+    def broken(params=None):
+        raise RuntimeError("квота")
+
+    spreadsheet.fetch_sheet_metadata = broken
+
+    assert write(spreadsheet, card_stats()) is None
+    assert spreadsheet.sheet.column(1)[0] == "23.12.2026"
 
 
 def test_write_days_error():
@@ -377,9 +573,9 @@ def test_create_call_stats(products_session, schedule):
     assert periods == [("2026-12-21T18:00:00.000Z", "2026-12-23T18:15:00.000Z")]
     assert (stats.work_total, stats.work_received, stats.sheets_error) == (8, 7, None)
     assert [m.worked for m in stats.managers] == [True, True, False]
-    _, previous_row, day_row = spreadsheet.sheet.updates[0]
-    assert previous_row["values"][0][:9] == ["22.12.2026", "вт", 0, 0, 0, "", 0, 1, 1]
-    assert day_row["values"][0][0] == "23.12.2026"
+    sheet = spreadsheet.sheet
+    assert sheet.column(1)[:11] == ["22.12.2026", "вт", "", 0, 0, 0, "", 0, "", 1, 1]
+    assert sheet.column(2)[0] == "23.12.2026"
 
 
 def test_create_call_stats_without_schedule(products_session, monkeypatch):

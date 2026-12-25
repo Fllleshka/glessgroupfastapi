@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from database.models import CallRecord
 from services.beeline import BeelineApiError, fetch_calls
-from services.photo_stats import cell, column_letter, error_text, open_spreadsheet, surname
+from services.photo_stats import cell, error_text, open_spreadsheet, surname
 from services.schedule import load_month_schedule, status_for_day
 
 # Статистика звонков call-центра за день: звонки из Билайна → база → расчёт → Google Sheets (лист «Звонки»).
@@ -35,16 +35,29 @@ RECEIVED = "RECEIVED_BY_ABONENT"
 PLACED = "PLACED"
 
 SHEET_NAME = "Звонки"
-NEW_SHEET_ROWS = 1000
+NEW_SHEET_ROWS = 100
+NEW_SHEET_COLUMNS = 40
+# Лист «Звонки» транспонирован: в колонке A показатели, дальше по колонке на день (по возрастанию даты).
+# Строка 1 — дата ДД.ММ.ГГГГ, строка 2 — день недели
 HEADER_ROWS = 2
-# Колонки до блоков менеджеров: A–I
-COMMON_TITLES = ["Дата", "День недели", "Всего", "Принято", "Пропущено", "% принятых", "Без перезвона",
-                 "Звонков", "Перезвонили"]
-MANAGER_TITLES = ["Принял с 6080", "Прямые принято/пропущено", "Исходящие дозвонился/всего",
-                  "Время разговоров", "График"]
+CORNER = "Показатель"
+COMMON_LABELS = [CORNER, "День недели", "6080 · рабочее время", "Всего", "Принято", "Пропущено", "% принятых",
+                 "Без перезвона", "Вне рабочего времени", "Звонков", "Перезвонили"]
+# Номера строк с нуля
+SECTION_ROWS = (2, 8)
+PERCENT_ROW = 6
+LOST_ROW = 7
+# Блок менеджера: строка с фамилией и эти строки под ней
+MANAGER_LABELS = ["Принял с 6080", "Прямые принято", "Прямые пропущено", "Исходящие дозвонился",
+                  "Исходящие всего", "Время разговоров", "График"]
+MANAGER_BLOCK = len(MANAGER_LABELS) + 1
 COLLECTED_TITLE = "Время сбора"
 GREY = {"red": 0.85, "green": 0.85, "blue": 0.85}
 WHITE = {"red": 1, "green": 1, "blue": 1}
+BLUE = {"red": 0.8, "green": 0.89, "blue": 0.98}
+GREEN = {"red": 0.72, "green": 0.88, "blue": 0.72}
+YELLOW = {"red": 1, "green": 0.93, "blue": 0.6}
+RED = {"red": 0.96, "green": 0.7, "blue": 0.7}
 
 
 # ---------- Разбор звонка ----------
@@ -304,110 +317,262 @@ def card_text(stats: DayCallStats) -> str:
     return "\n".join(lines)
 
 
-# Двухстрочная шапка листа
-def header_rows(managers: list[ManagerDay]) -> list[list[str]]:
-    groups = ["", "", "6080", "", "", "", "", "Вне рабочего времени", ""]
-    titles = list(COMMON_TITLES)
-    for manager in managers:
-        name = manager.name.split()[0] if manager.name.split() else str(manager.shortnumber)
-        groups += [name, *[""] * (len(MANAGER_TITLES) - 1)]
-        titles += MANAGER_TITLES
-    return [[*groups, ""], [*titles, COLLECTED_TITLE]]
+# ---------- Раскладка листа ----------
+
+# Фамилии блоков менеджеров по колонке A; None — содержимое листа не наше
+def read_titles(column_a: list[str]) -> list[str] | None:
+    if column_a[:len(COMMON_LABELS)] != COMMON_LABELS:
+        return None
+    titles = []
+    row = len(COMMON_LABELS)
+    while row < len(column_a):
+        if column_a[row] == COLLECTED_TITLE:
+            return titles
+        block = column_a[row:row + MANAGER_BLOCK]
+        if not block[0] or block[1:] != MANAGER_LABELS:
+            return None
+        titles.append(block[0])
+        row += MANAGER_BLOCK
+    return None
 
 
-# Строка таблицы за день
-def sheet_row(stats: DayCallStats, collected: datetime) -> list:
-    row = [f"{stats.day:%d.%m.%Y}", WEEKDAYS[stats.day.weekday()], stats.work_total, stats.work_received,
-           stats.work_missed, "" if stats.work_percent is None else stats.work_percent, len(stats.no_callback),
-           stats.off_total, stats.off_called_back]
-    for m in stats.managers:
-        row += [m.accepted_6080, f"{m.direct_received}/{m.direct_missed}",
-                f"{m.outgoing_placed}/{m.outgoing_total}", talk_text(m.talk_seconds), schedule_mark(m.worked)]
-    return [*row, f"{collected:%d.%m.%Y %H:%M}"]
+# Номер строки (с нуля) с фамилией для блока номер index
+def title_row(index: int) -> int:
+    return len(COMMON_LABELS) + index * MANAGER_BLOCK
 
 
-# Номер строки даты по колонке A; даты нет — первая свободная после шапки
-def find_row(column_a: list, day: date) -> int:
-    label = f"{day:%d.%m.%Y}"
-    for index in range(HEADER_ROWS, len(column_a)):
-        if cell(column_a, index) == label:
-            return index + 1
-    return max(HEADER_ROWS, len(column_a)) + 1
+# Блоки листа: те, что уже есть (в своём порядке), плюс новые менеджеры в конце.
+# Возвращает заголовки блоков и номер строки заголовка для каждого из managers.
+# Блок называется фамилией; если она занята однофамильцем — коротким ФИО
+def layout_managers(existing: list[str], managers: list[ManagerDay]) -> tuple[list[str], list[int]]:
+    titles = list(existing)
+    lowered = [title.lower() for title in titles]
+    found: dict[int, int] = {}
+    # Сначала точные совпадения по ФИО, потом по фамилии
+    for key in (lambda m: m.name.lower(), lambda m: surname(m.name) or str(m.shortnumber)):
+        for number, manager in enumerate(managers):
+            if number in found:
+                continue
+            free = [i for i, title in enumerate(lowered) if title == key(manager) and i not in found.values()]
+            if free:
+                found[number] = free[0]
+    for number, manager in enumerate(managers):
+        if number not in found:
+            parts = manager.name.split()
+            title = parts[0] if parts else str(manager.shortnumber)
+            if title.lower() in lowered:
+                title = manager.name
+            found[number] = len(titles)
+            titles.append(title)
+            lowered.append(title.lower())
+    return titles, [title_row(found[number]) for number in range(len(managers))]
 
 
-# Шапка листа соответствует текущему составу менеджеров: фамилии на местах блоков и колонка времени в конце
-def header_matches(existing: list, expected: list[list[str]], managers: int) -> bool:
-    first = len(COMMON_TITLES)
-    width = len(MANAGER_TITLES)
-    last = first + width * managers
-    if len(existing) < HEADER_ROWS or len(existing[1]) != last + 1 or cell(existing, 1, last) != COLLECTED_TITLE:
-        return False
-    return all(surname(cell(existing, 0, first + i * width)) == surname(expected[0][first + i * width])
-               for i in range(managers))
+# Колонка A целиком
+def sheet_labels(titles: list[str]) -> list[str]:
+    labels = list(COMMON_LABELS)
+    for title in titles:
+        labels += [title, *MANAGER_LABELS]
+    return [*labels, COLLECTED_TITLE]
 
 
-# Запрос Sheets API: фон блока менеджера в строке (серый — выходной по графику, иначе белый).
-# Диапазон задаём номерами, а не A1-адресом: gspread.batch_format спотыкается о кириллическое имя листа
-def fill_requests(sheet_id: int, row: int, managers: list[ManagerDay]) -> list[dict]:
-    requests = []
-    for index, manager in enumerate(managers):
-        start = len(COMMON_TITLES) + index * len(MANAGER_TITLES)
-        grid = {"sheetId": sheet_id, "startRowIndex": row - 1, "endRowIndex": row,
-                "startColumnIndex": start, "endColumnIndex": start + len(MANAGER_TITLES)}
-        color = GREY if manager.worked is False else WHITE
-        requests.append({"repeatCell": {"range": grid, "cell": {"userEnteredFormat": {"backgroundColor": color}},
-                                        "fields": "userEnteredFormat.backgroundColor"}})
+def parse_day(text: str) -> date | None:
+    try:
+        return datetime.strptime(text, "%d.%m.%Y").date()
+    except ValueError:
+        return None
+
+
+# Добавить в строку 1 отсутствующие дни, сохраняя порядок дат. Возвращает новую строку и номера колонок (с нуля),
+# которые нужно вставить перед более поздними датами; остальные новые дни встают в конец
+def add_day_columns(header: list[str], days: list[date]) -> tuple[list[str], list[int]]:
+    header = list(header) or [CORNER]
+    inserts = []
+    for day in sorted(days):
+        label = f"{day:%d.%m.%Y}"
+        if label in header[1:]:
+            continue
+        later = next((i for i in range(1, len(header)) if (parse_day(header[i]) or date.min) > day), None)
+        if later is None:
+            header.append(label)
+        else:
+            header.insert(later, label)
+            inserts.append(later)
+    return header, inserts
+
+
+# Значения колонки дня кусками (первая строка, значения). Строки ушедших менеджеров не трогаем
+def day_cells(stats: DayCallStats, collected: datetime, title_rows: list[int],
+              collected_row: int) -> list[tuple[int, list]]:
+    common = [f"{stats.day:%d.%m.%Y}", WEEKDAYS[stats.day.weekday()], None, stats.work_total, stats.work_received,
+              stats.work_missed, stats.work_percent, len(stats.no_callback), None, stats.off_total,
+              stats.off_called_back]
+    cells = [(0, common)]
+    for row, m in zip(title_rows, stats.managers):
+        cells.append((row + 1, [m.accepted_6080, m.direct_received, m.direct_missed, m.outgoing_placed,
+                                m.outgoing_total, talk_text(m.talk_seconds), schedule_mark(m.worked)]))
+    return [*cells, (collected_row, [f"{collected:%d.%m.%Y %H:%M}"])]
+
+
+# ---------- Запросы Sheets API ----------
+# Диапазоны задаём номерами, а не A1-адресами: gspread спотыкается о кириллическое имя листа
+
+def grid_range(sheet_id: int, rows: tuple[int, int], columns: tuple[int, int]) -> dict:
+    return {"sheetId": sheet_id, "startRowIndex": rows[0], "endRowIndex": rows[1],
+            "startColumnIndex": columns[0], "endColumnIndex": columns[1]}
+
+
+# Значения столбиком начиная с (row, column). Пишутся как есть: строка остаётся строкой; None — пустая ячейка
+def values_request(sheet_id: int, row: int, column: int, values: list) -> dict:
+    cells = []
+    for value in values:
+        if value is None:
+            cells.append({"values": [{}]})
+        else:
+            kind = "numberValue" if isinstance(value, int) else "stringValue"
+            cells.append({"values": [{"userEnteredValue": {kind: value}}]})
+    return {"updateCells": {"start": {"sheetId": sheet_id, "rowIndex": row, "columnIndex": column},
+                            "rows": cells, "fields": "userEnteredValue"}}
+
+
+def insert_request(sheet_id: int, dimension: str, start: int, count: int) -> dict:
+    return {"insertDimension": {"range": {"sheetId": sheet_id, "dimension": dimension,
+                                          "startIndex": start, "endIndex": start + count},
+                                "inheritFromBefore": False}}
+
+
+def append_request(sheet_id: int, dimension: str, count: int) -> dict:
+    return {"appendDimension": {"sheetId": sheet_id, "dimension": dimension, "length": count}}
+
+
+def format_request(grid: dict, cell_format: dict, fields: str) -> dict:
+    return {"repeatCell": {"range": grid, "cell": {"userEnteredFormat": cell_format}, "fields": fields}}
+
+
+# Фон ячеек менеджеров в колонке дня: серый — выходной по графику, иначе белый
+def fill_requests(sheet_id: int, column: int, title_rows: list[int], managers: list[ManagerDay]) -> list[dict]:
+    return [format_request(grid_range(sheet_id, (row + 1, row + MANAGER_BLOCK), (column, column + 1)),
+                           {"backgroundColor": GREY if m.worked is False else WHITE},
+                           "userEnteredFormat.backgroundColor")
+            for row, m in zip(title_rows, managers)]
+
+
+# Правило условного форматирования на строку, начиная с колонки B. В формуле нет разделителей аргументов —
+# она не зависит от локали таблицы; пустые ячейки не красятся
+def rule_request(sheet_id: int, row: int, condition: str, color: dict) -> dict:
+    ref = f"B{row + 1}"
+    formula = f"=ISNUMBER({ref})*({ref}{condition})"
+    return {"addConditionalFormatRule": {"index": 0, "rule": {
+        "ranges": [{"sheetId": sheet_id, "startRowIndex": row, "endRowIndex": row + 1, "startColumnIndex": 1}],
+        "booleanRule": {"condition": {"type": "CUSTOM_FORMULA", "values": [{"userEnteredValue": formula}]},
+                        "format": {"backgroundColor": color}}}}}
+
+
+# Номера наших правил на листе (по их строкам), с конца — чтобы удалять по очереди
+def own_rules(metadata: dict, sheet_id: int) -> list[int]:
+    for sheet in metadata.get("sheets", []):
+        if sheet.get("properties", {}).get("sheetId", 0) == sheet_id:
+            rules = sheet.get("conditionalFormats", [])
+            return [i for i in reversed(range(len(rules)))
+                    if rules[i]["ranges"][0].get("startRowIndex") in (PERCENT_ROW, LOST_ROW)]
+    return []
+
+
+# Оформление листа; повторный вызов даёт тот же результат (свои правила сначала удаляются)
+def style_requests(sheet_id: int, titles: list[str], used_columns: int, columns: int,
+                   old_rules: list[int]) -> list[dict]:
+    requests = [{"deleteConditionalFormatRule": {"sheetId": sheet_id, "index": index}} for index in old_rules]
+    requests.append({"updateSheetProperties": {
+        "properties": {"sheetId": sheet_id,
+                       "gridProperties": {"frozenRowCount": HEADER_ROWS, "frozenColumnCount": 1}},
+        "fields": "gridProperties.frozenRowCount,gridProperties.frozenColumnCount"}})
+    for start, end, width in ((0, 1, 230), (1, columns, 85)):
+        requests.append({"updateDimensionProperties": {
+            "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": start, "endIndex": end},
+            "properties": {"pixelSize": width}, "fields": "pixelSize"}})
+    requests.append(format_request(grid_range(sheet_id, (0, HEADER_ROWS), (0, used_columns)),
+                                   {"textFormat": {"bold": True}}, "userEnteredFormat.textFormat.bold"))
+    for row in [*SECTION_ROWS, *(title_row(i) for i in range(len(titles)))]:
+        requests.append(format_request(grid_range(sheet_id, (row, row + 1), (0, used_columns)),
+                                       {"backgroundColor": BLUE, "textFormat": {"bold": True}},
+                                       "userEnteredFormat.backgroundColor,userEnteredFormat.textFormat.bold"))
+    requests += [rule_request(sheet_id, PERCENT_ROW, ">=90", GREEN),
+                 rule_request(sheet_id, PERCENT_ROW, "<90", YELLOW),
+                 rule_request(sheet_id, LOST_ROW, ">0", RED)]
     return requests
 
 
 # ---------- Google Sheets ----------
 
 # Лист «Звонки»; нет — создаётся
-def get_or_create_sheet(spreadsheet, columns: int):
+def get_or_create_sheet(spreadsheet):
     for sheet in spreadsheet.worksheets():
         if sheet.title == SHEET_NAME:
             return sheet
-    return spreadsheet.add_worksheet(title=SHEET_NAME, rows=NEW_SHEET_ROWS, cols=columns)
+    return spreadsheet.add_worksheet(title=SHEET_NAME, rows=NEW_SHEET_ROWS, cols=NEW_SHEET_COLUMNS)
 
 
-# Записать дни в таблицу одним batch_update (строка даты перезаписывается). Возвращает причину ошибки или None.
-# Значения пишем как есть (RAW): иначе «2/0» превратится в дату. Заливка не легла — только предупреждение
+# Записать дни в таблицу (колонка даты перезаписывается). Возвращает причину ошибки или None.
+# Вставка строк и колонок и значения идут одним batch_update — либо всё, либо ничего; оформление — вторым,
+# если оно не легло — только предупреждение. Лист в старом широком виде очищается и строится заново
+# (данные пересчитываются из базы)
 def write_days(days: list[DayCallStats], collected: datetime, opener: Callable | None = None) -> str | None:
     try:
-        managers = days[0].managers
-        header = header_rows(managers)
-        last_column = column_letter(len(header[1]))
         spreadsheet = (opener or open_spreadsheet)()
-        sheet = get_or_create_sheet(spreadsheet, len(header[1]))
-        column_a, existing = sheet.batch_get(["A:A", f"1:{HEADER_ROWS}"])
-        updates = []
-        if not any(existing):
-            updates.append({"range": f"A1:{last_column}{HEADER_ROWS}", "values": header})
-        elif not header_matches(existing, header, len(managers)):
-            raise ValueError(f"шапка листа «{SHEET_NAME}» не совпадает с составом менеджеров — переименуйте лист, "
-                             "новый создастся сам")
-        column_a = list(column_a)
-        column_a += [[""]] * (HEADER_ROWS - len(column_a))
-        rows = []
-        for stats in days:
-            row = find_row(column_a, stats.day)
-            if row > len(column_a):
-                column_a.append([f"{stats.day:%d.%m.%Y}"])
-            rows.append(row)
-            updates.append({"range": f"A{row}:{last_column}{row}", "values": [sheet_row(stats, collected)]})
-        if max(rows) > sheet.row_count:
-            sheet.add_rows(max(rows) - sheet.row_count + 100)
-        sheet.batch_update(updates, value_input_option="RAW")
+        sheet = get_or_create_sheet(spreadsheet)
+        first_column, top = sheet.batch_get(["A:A", f"1:{HEADER_ROWS}"])
+        column_a = [cell(first_column, i) for i in range(len(first_column))]
+        header = list(top[0]) if top else []
+        requests = []
+        old_layout = cell(top, 1, 0) == "Дата" and cell(top, 1, 1) == "День недели"
+        if old_layout:
+            requests += [{"unmergeCells": {"range": {"sheetId": sheet.id}}},
+                         {"updateCells": {"range": {"sheetId": sheet.id},
+                                          "fields": "userEnteredValue,userEnteredFormat"}}]
+        if old_layout or not (any(column_a) or any(any(row) for row in top)):
+            existing, header = [], []
+        else:
+            existing = read_titles(column_a)
+            if existing is None:
+                raise ValueError(f"содержимое листа «{SHEET_NAME}» не распознано — переименуйте лист, "
+                                 "новый создастся сам")
+        managers = days[0].managers
+        titles, title_rows = layout_managers(existing, managers)
+        labels = sheet_labels(titles)
+
+        rows, columns = sheet.row_count, sheet.col_count
+        added = (len(titles) - len(existing)) * MANAGER_BLOCK
+        # На готовом листе строки новых менеджеров вставляем перед «Время сбора», чтобы данные не разъехались
+        if header and added:
+            requests.append(insert_request(sheet.id, "ROWS", title_row(len(existing)), added))
+            rows += added
+        if len(labels) > rows:
+            requests.append(append_request(sheet.id, "ROWS", len(labels) - rows))
+        header, inserts = add_day_columns(header, [stats.day for stats in days])
+        requests += [insert_request(sheet.id, "COLUMNS", index, 1) for index in inserts]
+        columns += len(inserts)
+        if len(header) > columns:
+            requests.append(append_request(sheet.id, "COLUMNS", len(header) - columns))
+            columns = len(header)
+
+        requests.append(values_request(sheet.id, 0, 0, labels))
+        day_columns = [header.index(f"{stats.day:%d.%m.%Y}") for stats in days]
+        for column, stats in zip(day_columns, days):
+            requests += [values_request(sheet.id, row, column, values)
+                         for row, values in day_cells(stats, collected, title_rows, len(labels) - 1)]
+        spreadsheet.batch_update({"requests": requests})
     except Exception as e:
         reason = error_text(e)
         logger.warning(f"Google Sheets (звонки): не записано: {reason}")
         return reason
     try:
-        requests = [item for row, stats in zip(rows, days) for item in fill_requests(sheet.id, row, stats.managers)]
-        if requests:
-            spreadsheet.batch_update({"requests": requests})
+        metadata = spreadsheet.fetch_sheet_metadata(params={"fields": "sheets(properties.sheetId,conditionalFormats)"})
+        requests = style_requests(sheet.id, titles, len(header), columns, own_rules(metadata, sheet.id))
+        for column, stats in zip(day_columns, days):
+            requests += fill_requests(sheet.id, column, title_rows, stats.managers)
+        spreadsheet.batch_update({"requests": requests})
     except Exception as e:
-        logger.warning(f"Google Sheets (звонки): заливка выходных не задана: {error_text(e)}")
+        logger.warning(f"Google Sheets (звонки): оформление не задано: {error_text(e)}")
     return None
 
 
