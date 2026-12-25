@@ -152,6 +152,8 @@ class DayCallStats:
     no_callback: list[MissedCall] = field(default_factory=list)
     managers: list[ManagerDay] = field(default_factory=list)
     sheets_error: str | None = None
+    # Срок перезвона ещё не вышел — числа по перезвонам предварительные
+    provisional: bool = False
 
     @property
     def work_missed(self) -> int:
@@ -270,7 +272,8 @@ def schedule_mark(worked: bool | None) -> str:
 # Карточка для Telegram
 def card_text(stats: DayCallStats) -> str:
     percent = "" if stats.work_percent is None else f" ({stats.work_percent}%)"
-    lost = f"Без перезвона: {len(stats.no_callback)}"
+    pending = " (пока)" if stats.provisional else ""
+    lost = f"Без перезвона{pending}: {len(stats.no_callback)}"
     if stats.no_callback:
         shown = ", ".join(f"{item.time} …{item.last_digits}" for item in stats.no_callback[:10])
         rest = len(stats.no_callback) - 10
@@ -280,7 +283,7 @@ def card_text(stats: DayCallStats) -> str:
              f"пропущено {stats.work_missed}",
              lost,
              f"Вне рабочего времени: {stats.off_total} · перезвонили {stats.off_called_back} "
-             f"из {stats.off_missed_numbers}",
+             f"из {stats.off_missed_numbers}{pending}",
              ""]
     labelled = False
     for manager in stats.managers:
@@ -478,6 +481,8 @@ def create_call_stats(session: Session, day: date, managers: list, fetcher: Call
                       worked_on(current, managers))
             for current in (previous, day)]
     stats = days[-1]
+    # Пропуски дня ждут перезвона до закрытия следующего дня
+    stats.provisional = now < callback_deadline(day_bounds(day)[0])
     stats.sheets_error = write_days(days, now.astimezone(OMSK), opener)
     logger.info(f"Звонки за {day:%d.%m.%Y}: в рабочее время {stats.work_total}, принято {stats.work_received}, "
                 f"без перезвона {len(stats.no_callback)}")

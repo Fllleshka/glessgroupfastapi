@@ -188,6 +188,30 @@ def test_card_text():
         "Сидоров — выходной")
 
 
+def test_card_text_provisional():
+    stats = card_stats()
+    stats.provisional = True
+
+    lines = card_text(stats).split("\n")
+
+    assert lines[2] == "Без перезвона (пока): 1 — 13:41 …3428"
+    assert lines[3] == "Вне рабочего времени: 7 · перезвонили 0 из 4 (пока)"
+
+
+# Срок перезвона за среду — закрытие четверга, 19:00
+@pytest.mark.parametrize("now, provisional", [
+    (datetime(2026, 12, 24, 0, 15, tzinfo=OMSK), True),
+    (datetime(2026, 12, 24, 18, 59, tzinfo=OMSK), True),
+    (datetime(2026, 12, 24, 19, 0, tzinfo=OMSK), False),
+])
+def test_create_call_stats_provisional(products_session, schedule, now, provisional):
+    stats = create_call_stats(products_session, DAY, MANAGERS, fetcher=lambda a, b: [],
+                              opener=lambda: FakeSpreadsheet(), now=now)
+
+    assert stats.provisional is provisional
+    assert ("(пока)" in card_text(stats)) is provisional
+
+
 def test_card_text_sheets_error():
     stats = card_stats()
     stats.sheets_error = "SheetsError: нет ключа"
