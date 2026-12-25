@@ -426,9 +426,16 @@ def test_fetch_calls_pages(monkeypatch):
 
     assert len(beeline.fetch_calls("from", "to")) == 2500
     assert [params["offset"] for _, params, _ in made] == [0, 1000, 2000]
-    assert made[0][0] == "https://example.test/apis/portal/v3/statistics/recordsChart"
+    assert made[0][0] == "https://example.test/napis/v3/statistics/recordsChart"
     assert made[0][1] == {"from": "from", "to": "to", "offset": 0, "limit": 1000}
     assert made[0][2] == 60
+
+
+def test_fetch_calls_prefers_calls_field(monkeypatch):
+    payload = {"type": "LOG", "totalCount": 1, "other": [{"keyId": "other"}], "calls": [{"keyId": "call"}]}
+    fake_api(monkeypatch, lambda offset: {"payload": payload})
+
+    assert beeline.fetch_calls("from", "to") == [{"keyId": "call"}]
 
 
 def test_fetch_calls_empty(monkeypatch):

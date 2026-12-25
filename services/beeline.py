@@ -1,5 +1,6 @@
 import logging
 from typing import Literal
+from urllib.parse import urlsplit
 # Библиотека для работы с HTTP запросами
 import requests
 # Работа с секретами
@@ -16,13 +17,18 @@ class BeelineApiError(Exception):
     """Неожиданный ответ API Билайн"""
 
 
-# Адрес портала — настроенный адрес без хвоста "abonents/": статистика звонков лежит рядом
-def portal_url(api_url: str) -> str:
-    return api_url.rstrip("/").removesuffix("abonents").rstrip("/") + "/"
+# Адрес внутреннего API на том же сервере, что и настроенный: метод v3 публичного API
+# (/apis/portal/v3) отвечает 500, внутренний /napis/v3 принимает тот же токен
+def napi_url(api_url: str) -> str:
+    parts = urlsplit(api_url)
+    return f"{parts.scheme}://{parts.netloc}/napis/"
 
 
-# Список звонков в ответе: имя поля не зафиксировано, поэтому берём список объектов с keyId
+# Список звонков в ответе: обычно поле calls, иначе берём первый список объектов с keyId
 def _call_list(payload: dict) -> list[dict] | None:
+    calls = payload.get("calls")
+    if isinstance(calls, list):
+        return calls
     for value in payload.values():
         if isinstance(value, list) and value and isinstance(value[0], dict) and "keyId" in value[0]:
             return value
@@ -51,7 +57,7 @@ def _calls_page(body) -> tuple[list[dict], int]:
 def fetch_calls(date_from: str, date_to: str) -> list[dict]:
     # Подгружаем настройки
     settings = get_settings()
-    url = f"{portal_url(settings.beeline_api_url)}v3/statistics/recordsChart"
+    url = f"{napi_url(settings.beeline_api_url)}v3/statistics/recordsChart"
     headers = {settings.beeline_header_name: settings.beeline_token.get_secret_value()}
     calls: list[dict] = []
     offset = 0
