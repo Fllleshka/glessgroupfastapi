@@ -155,6 +155,16 @@ def notify_callcenter_error(reason: str) -> None:
                                 format_time(datetime.now())]))
 
 
+# Карточка статистики звонков: текст собирает services.call_stats.card_text
+def notify_call_stats(build) -> None:
+    notify(build)
+
+
+def notify_call_stats_error(reason: str) -> None:
+    notify(lambda: "\n".join(["❌ Статистика звонков НЕ собрана", f"Причина: {reason}",
+                              format_time(datetime.now())]))
+
+
 # Отправка нескольким получателям: администратору (ADMINTELEGRAMID) и дополнительным
 def notify_many(build, recipients: list[int]) -> None:
     try:

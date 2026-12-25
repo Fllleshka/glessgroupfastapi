@@ -193,8 +193,8 @@ def build_runs_update(values: dict[str, list], runs: list[tuple]) -> list[dict]:
 RUNS_RANGES = ["A:A", "F:F", "G2:H7", "G29:K29"]
 
 
-# Лист «Фотографии». Нет ключа таблицы или файла ключа — SheetsError
-def open_sheet():
+# Таблица GOOGLESHEETKEY. Нет ключа таблицы или файла ключа — SheetsError
+def open_spreadsheet():
     key = get_settings().google_sheet_key
     if not key:
         raise SheetsError("в .env не задан GOOGLESHEETKEY")
@@ -203,7 +203,12 @@ def open_sheet():
     import gspread
 
     client = gspread.service_account(filename=str(KEY_FILE))
-    return client.open_by_key(key).worksheet(SHEET_NAME)
+    return client.open_by_key(key)
+
+
+# Лист «Фотографии»
+def open_sheet():
+    return open_spreadsheet().worksheet(SHEET_NAME)
 
 
 def read_ranges(sheet, ranges: list[str]) -> dict[str, list]:

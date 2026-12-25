@@ -5,24 +5,28 @@ import logging
 # Модуль для работы с сессией базы данных
 from sqlalchemy.orm import Session
 #  Модуль для работы со временем
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import requests
 
 
 # Импорт данных из базы
 from database.repository import get_manager_by_shortnumber, get_callcenter_managers
-from database.engine import get_users_session
+from database.engine import get_users_session, get_products_session
 from database.task_run import TaskRun
 # Импорт модуля выполнения запросов к API Beeline
-from services.beeline import set_agent_status
+from services.beeline import set_agent_status, BeelineApiError
+# Статистика звонков
+from services.call_stats import create_call_stats, card_text, OMSK
 # Импорт модуля для работы с файлом графика (excel)
 from services.schedule import ScheduleNotFoundError, ScheduleUnavailableError, ScheduleOpenError, MonthNotFoundError
 from services.schedule import load_month_schedule, status_for_day
 # Модель возврата результата
 from schemas.modelresponse import CallCenterResponse, ActivationResponse, ManagerStatusResult, ScheduleResponse
+from schemas.modelresponse import CallStatsResponse, ManagerCallStats, MissedCallItem
 # Уведомления в Telegram
 from services.notifications import notify_callcenter, notify_callcenter_error
+from services.notifications import notify_call_stats, notify_call_stats_error
 
 # Объявления роутер колл центра
 call_center = APIRouter()
@@ -30,6 +34,7 @@ call_center = APIRouter()
 logger = logging.getLogger(__name__)
 
 ACTIVATION_TASK = "Активация менеджеров call-центра"
+CALL_STATS_TASK = "Статистика звонков"
 
 # Загружает график месяца и превращает ошибки графика в HTTP-ответы
 def get_schedule_or_http_error(year: int, month: int) -> dict[str, list[str]]:
@@ -155,3 +160,60 @@ def activate_managers_on_day(session: Session = Depends(get_users_session)):
             results=results,
             not_in_schedule=not_in_schedule
         )
+
+# Ручка статистики звонков за день
+# day — по Омску, по умолчанию вчера
+@call_center.post("/callstats", response_model=CallStatsResponse, summary="Статистика звонков за день",
+                  description="Звонки из Билайна за день (по Омску) и за соседние дни — в базу; по дню считаются "
+                              "принятые и пропущенные на 6080, пропущенные без перезвона и звонки менеджеров. "
+                              "Строки за этот и предыдущий день пишутся в Google Sheets (лист «Звонки»), "
+                              "карточка — в Telegram. Запускается ежедневно в 00:15")
+def collect_call_stats(day: date | None = None,
+                       session: Session = Depends(get_products_session),
+                       users_session: Session = Depends(get_users_session)):
+    with TaskRun(CALL_STATS_TASK, "00:15") as run:
+        today = datetime.now(OMSK).date()
+        day = day or today - timedelta(days=1)
+        if day > today:
+            raise HTTPException(status_code=422, detail="День ещё не наступил")
+        try:
+            stats = create_call_stats(session, day, get_callcenter_managers(users_session))
+        except (requests.RequestException, BeelineApiError) as e:
+            logger.exception("Статистика звонков не собрана")
+            # Текст ошибки requests содержит адрес запроса — наружу его не отдаём
+            reason = str(e) if isinstance(e, BeelineApiError) else type(e).__name__
+            notify_call_stats_error(f"API Билайн: {reason}")
+            run.error(f"API Билайн: {reason}")
+            raise HTTPException(status_code=502, detail="Не удалось получить звонки из Билайна") from e
+
+        notify_call_stats(lambda: card_text(stats))
+        details = (f"{day:%d.%m.%Y}: в рабочее время {stats.work_total} · принято {stats.work_received} · "
+                   f"без перезвона {len(stats.no_callback)}")
+        if stats.sheets_error:
+            run.error(f"Google Sheets не обновлён: {stats.sheets_error}", details=details)
+        else:
+            run.ok(details)
+        return CallStatsResponse(
+            day=stats.day,
+            work_total=stats.work_total,
+            work_received=stats.work_received,
+            work_missed=stats.work_missed,
+            work_percent=stats.work_percent,
+            off_total=stats.off_total,
+            off_received=stats.off_received,
+            off_missed=stats.off_missed,
+            off_missed_numbers=stats.off_missed_numbers,
+            off_called_back=stats.off_called_back,
+            no_callback=[MissedCallItem(time=item.time, last_digits=item.last_digits) for item in stats.no_callback],
+            managers=[ManagerCallStats(name=m.name,
+                                       shortnumber=m.shortnumber,
+                                       accepted_6080=m.accepted_6080,
+                                       direct_received=m.direct_received,
+                                       direct_missed=m.direct_missed,
+                                       outgoing_placed=m.outgoing_placed,
+                                       outgoing_total=m.outgoing_total,
+                                       talk_seconds=m.talk_seconds,
+                                       worked=m.worked)
+                      for m in stats.managers],
+            sheets_error=stats.sheets_error)
+

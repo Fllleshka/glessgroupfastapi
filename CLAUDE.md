@@ -86,6 +86,13 @@ python -m pytest services/tests/test_doublegis.py -v
 - `compare_photos` / `sync_photos`: сравнение по имени и размеру; ручка `POST /comparephotos?sync=false|true`. `photos_lock` не даёт запустить разбор и синхронизацию одновременно.
 - Учёт загрузки (`services/photo_stats.py`): владелец первого фото (`file_owner`, pywin32) → сотрудник по SID (`people_by_sid`, SID без приставки PySID:) → база (`PhotoRun`, `PhotoUpload` в products.sqlite3) → Google Sheets (`sync_sheets`, лист «Фотографии»: блок 1 A–D, блок 2 H2:H7 и I2, блок 4 с F30, колонки по фамилиям в шапках). Незаписанные в таблицу разборы дописываются следующим. Неделя — суббота 00:00 … пятница 24:00 (`week_bounds`), `POST /weeklyphotos` → `PhotoWeek` + строка с M2 + карточка.
 
+## Статистика звонков (`services/call_stats.py`, `routers/callcenter.py`)
+
+- `POST /api/v1/callstats?day=` (00:15): `beeline.fetch_calls` (`v3/statistics/recordsChart`) за D−1…D+1 одним периодом → upsert по `key_id` в `call_records` → расчёт D и D−1 из базы (вечерние пропуски D−1 могли получить перезвон) → Google Sheets, лист «Звонки» (`RAW`, строка на дату, оба дня одним `batch_update`) → карточка.
+- Сутки и часы работы — по Омску (`OMSK`, `WORK_HOURS`). 6080 — `inbound_phone` оканчивается на `CALLCENTER_INBOUND_SUFFIX`. Внутренние звонки хранятся, но не считаются.
+- Колонки менеджеров — в порядке `get_callcenter_managers`; если состав не совпадает с шапкой листа, запись не выполняется (`sheets_error`) — старый лист переименовать, новый создастся сам.
+- Полные номера клиентов — только в базе; в карточку, таблицу и ответ идут последние 4 цифры.
+
 ## Ночная проверка (`services/freshness.py`)
 
 - `POST /api/v1/checkpricelists` (в `routers/pricelists.py`, 02:00): `check_files` — выгрузка 1С через `smb_file_mtime`, шесть прайсов в `PRICELISTSFOLDER`; старше 24 ч, нет файла или нет доступа → `notify_freshness`. Ничего не запускает.

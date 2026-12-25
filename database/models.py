@@ -154,3 +154,28 @@ class PhotoWeek(ProductsBase):
     person: Mapped[str] = mapped_column(String(100))
     # Сколько фото
     photos: Mapped[int] = mapped_column(Integer)
+
+# Звонок из журнала Билайна (для статистики call-центра)
+class CallRecord(ProductsBase):
+    __tablename__ = "call_records"
+    # id
+    id: Mapped[int] = mapped_column(primary_key = True)
+    # Идентификатор звонка в Билайне (по нему повторный сбор не дублирует)
+    key_id: Mapped[str] = mapped_column(String(64), unique = True, index = True)
+    # Начало звонка (UTC без часового пояса)
+    start_time: Mapped[datetime] = mapped_column(DateTime, index = True)
+    # Направление: INB или OUT
+    direction: Mapped[str] = mapped_column(String(10))
+    # Статус, как прислал Билайн
+    status: Mapped[str] = mapped_column(String(40))
+    # Номер, на который звонили (у многоканального — оканчивается на 6080)
+    inbound_phone: Mapped[str] = mapped_column(String(30))
+    # Номер клиента
+    client_phone: Mapped[str] = mapped_column(String(30))
+    # Короткий номер сотрудника-участника
+    extension: Mapped[int | None] = mapped_column(Integer)
+    # Длительность, мс
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    # Внутренний звонок (в статистику не берётся)
+    is_internal: Mapped[bool] = mapped_column(Boolean, default=False)
+

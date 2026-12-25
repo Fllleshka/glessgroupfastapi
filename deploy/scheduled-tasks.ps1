@@ -20,6 +20,7 @@ $TaskFolder = '\GlessAPI\'
 $Jobs = @(
     @{ Name = 'Активация менеджеров call-центра'; Path = '/api/v1/activatemanagersonday'; At = '00:30' },
     @{ Name = 'Разбор выгрузки из 1С в базу данных'; Path = '/api/v1/syncproducts'; At = '00:00' },
+    @{ Name = 'Статистика звонков'; Path = '/api/v1/callstats'; At = '00:15' },
     @{ Name = 'Схемы из каталога Mazda EPC'; Path = '/api/v1/epcphotos'; At = '00:45' },
     @{ Name = 'Прайс-лист Дром';  Path = '/api/v1/createpricelistdrom';  At = '01:00' },
     @{ Name = 'Прайс-лист Авито'; Path = '/api/v1/createpricelistavito'; At = '01:10' },

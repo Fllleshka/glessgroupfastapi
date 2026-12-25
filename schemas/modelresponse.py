@@ -180,3 +180,41 @@ class DashboardResponse(BaseModel):
     photos: PhotosBlock | None
     commits: CommitsBlock | None
     errors: list[str]
+
+
+# Пропущенный без перезвона: время по Омску и последние 4 цифры номера
+class MissedCallItem(BaseModel):
+    time: str
+    last_digits: str
+
+# Звонки одного менеджера за день
+class ManagerCallStats(BaseModel):
+    name: str
+    shortnumber: int
+    accepted_6080: int
+    direct_received: int
+    direct_missed: int
+    outgoing_placed: int
+    outgoing_total: int
+    talk_seconds: int
+    # Работал по графику; None — неизвестно
+    worked: bool | None
+
+# Статистика звонков call-центра за день
+class CallStatsResponse(BaseModel):
+    day: date
+    work_total: int
+    work_received: int
+    work_missed: int
+    # None — звонков в рабочее время не было
+    work_percent: int | None
+    off_total: int
+    off_received: int
+    off_missed: int
+    # Уникальные номера с пропуском вне рабочего времени и сколько из них перезвонили
+    off_missed_numbers: int
+    off_called_back: int
+    no_callback: list[MissedCallItem]
+    managers: list[ManagerCallStats]
+    sheets_error: str | None = None
+
