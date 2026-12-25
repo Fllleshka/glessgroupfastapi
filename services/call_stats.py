@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database.models import CallRecord
+from services import beeline
 from services.beeline import BeelineApiError, fetch_calls
 from services.photo_stats import cell, error_text, open_spreadsheet, surname
 from services.schedule import load_month_schedule, status_for_day
@@ -606,6 +607,21 @@ def load_calls(session: Session, first: date, last: date) -> list[CallRecord]:
 
 # ---------- Конвейер ----------
 
+# Звонки за дни first … last (по Омску), но не позже now: по запросу на каждые сутки — на большом периоде
+# Билайн обрывает соединение
+def fetch_by_days(first: date, last: date, now: datetime, fetcher: Callable) -> list[dict]:
+    calls: list[dict] = []
+    day = first
+    while day <= last:
+        start, end = day_bounds(day)
+        if start >= now:
+            break
+        if day > first:
+            beeline.sleep(beeline.REQUEST_PAUSE)
+        calls += fetcher(api_time(start), api_time(min(end, now)))
+        day += timedelta(days=1)
+    return calls
+
 # Кто работал в этот день по графику. График не читается или человека в нём нет — None (неизвестно)
 def worked_on(day: date, managers: Iterable) -> dict[str, bool | None]:
     result: dict[str, bool | None] = {m.shortname: None for m in managers}
@@ -632,12 +648,11 @@ def create_call_stats(session: Session, day: date, managers: list, fetcher: Call
                       opener: Callable | None = None, now: datetime | None = None) -> DayCallStats:
     now = now or datetime.now(OMSK)
     previous, following = day - timedelta(days=1), day + timedelta(days=1)
-    # Один запрос за три дня (D−1 … D+1), но не позже текущего момента
-    date_from = day_bounds(previous)[0]
-    date_to = min(day_bounds(following)[1], now)
-    raw_calls = (fetcher or fetch_calls)(api_time(date_from), api_time(date_to))
+    # Три дня (D−1 … D+1), но не позже текущего момента
+    raw_calls = fetch_by_days(previous, following, now, fetcher or fetch_calls)
     try:
-        calls = [parse_call(raw) for raw in raw_calls]
+        # Звонок на границе суток может прийти дважды — оставляем один по key_id
+        calls = list({call["key_id"]: call for call in map(parse_call, raw_calls)}.values())
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise BeelineApiError(f"не удалось разобрать звонок: {type(e).__name__}") from e
     save_calls(session, calls)

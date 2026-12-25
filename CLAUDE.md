@@ -88,7 +88,7 @@ python -m pytest services/tests/test_doublegis.py -v
 
 ## Статистика звонков (`services/call_stats.py`, `routers/callcenter.py`)
 
-- `POST /api/v1/callstats?day=` (00:15): `beeline.fetch_calls` (`v3/statistics/recordsChart`) за D−1…D+1 одним периодом → upsert по `key_id` в `call_records` → расчёт D и D−1 из базы (вечерние пропуски D−1 могли получить перезвон) → Google Sheets, лист «Звонки» → карточка. `notify=false` — без карточек (и ошибки), для дозаполнения прошлых дней (цикл PowerShell — в README).
+- `POST /api/v1/callstats?day=` (00:15): `beeline.fetch_calls` (`v3/statistics/recordsChart`) за D−1…D+1 по суткам, страницами по 200, с повторами при обрыве соединения, таймауте и 5xx → upsert по `key_id` в `call_records` → расчёт D и D−1 из базы (вечерние пропуски D−1 могли получить перезвон) → Google Sheets, лист «Звонки» → карточка. `notify=false` — без карточек (и ошибки), для дозаполнения прошлых дней (цикл PowerShell — в README).
 - Сутки и часы работы — по Омску (`OMSK`, `WORK_HOURS`). 6080 — `inbound_phone` оканчивается на `CALLCENTER_INBOUND_SUFFIX`. Внутренние звонки хранятся, но не считаются.
 - Лист транспонирован: колонка A — показатели, колонка на день (строка 1 — `ДД.ММ.ГГГГ`, строка 2 — день недели), порядок по дате; отсутствующий день вставляется (`add_day_columns`). Блоки менеджеров (8 строк, `MANAGER_LABELS`) — в порядке колонки A, новые — в конец перед «Время сбора» (`layout_managers`), строки ушедших не трогаются.
 - Вставки и значения — один `spreadsheet.batch_update` (`updateCells`, строки как есть), оформление — второй (ошибка только в лог); свои правила условного форматирования (строки 7 и 8) перед добавлением удаляются.

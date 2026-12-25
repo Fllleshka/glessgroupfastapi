@@ -86,7 +86,9 @@ def test_success(client, test_db, periods, monkeypatch, telegram_messages, task_
     assert response.status_code == 200
     assert response.json()["sheets_error"] is None
     assert response.json()["work_percent"] is None
-    assert periods == [("2026-12-21T18:00:00.000Z", "2026-12-24T18:00:00.000Z")]
+    assert periods == [("2026-12-21T18:00:00.000Z", "2026-12-22T18:00:00.000Z"),
+                       ("2026-12-22T18:00:00.000Z", "2026-12-23T18:00:00.000Z"),
+                       ("2026-12-23T18:00:00.000Z", "2026-12-24T18:00:00.000Z")]
     assert task_runs[0]["status"] == "ok"
     assert telegram_messages[0].startswith("📞 Звонки 6080 за 23.12.2026 (ср)")
 

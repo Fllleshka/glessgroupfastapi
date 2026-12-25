@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import Literal
 from urllib.parse import urlsplit
 # Библиотека для работы с HTTP запросами
@@ -8,8 +9,14 @@ from config import get_settings
 # Логгер для модуля
 logger = logging.getLogger(__name__)
 
-# Сколько звонков запрашиваем за один раз
-CALLS_PAGE_SIZE = 1000
+# Сколько звонков запрашиваем за один раз: на больших ответах Билайн обрывает соединение
+CALLS_PAGE_SIZE = 200
+# Паузы (секунды) перед повторами запроса страницы: всего попыток на одну больше, чем пауз
+RETRY_DELAYS = (5, 15)
+# Пауза между запросами к журналу звонков, чтобы не нагружать Билайн
+REQUEST_PAUSE = 1
+# Отдельным именем, чтобы тесты не ждали по-настоящему
+sleep = time.sleep
 
 
 # Билайн ответил, но не тем, что ждём (ошибка в теле ответа, не журнал, нет списка звонков)
@@ -53,6 +60,30 @@ def _calls_page(body) -> tuple[list[dict], int]:
     return calls or [], total
 
 
+# Запрос одной страницы с повторами: обрыв соединения, таймаут и 5xx временные, 4xx повторять бесполезно
+def _get_page(url: str, params: dict, headers: dict) -> requests.Response:
+    for attempt, delay in enumerate((*RETRY_DELAYS, None), start=1):
+        try:
+            response = requests.get(url, params=params, headers=headers, timeout=60)
+            response.raise_for_status()
+            return response
+        # ChunkedEncodingError — обрыв на середине ответа, он не наследник ConnectionError
+        except (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError,
+                requests.HTTPError) as e:
+            status = None
+            if isinstance(e, requests.HTTPError):
+                status = getattr(e.response, "status_code", None)
+                if status is None or status < 500:
+                    raise
+            if delay is None:
+                raise
+            reason = f"HTTP {status}" if status else type(e).__name__
+            # Текст исключения и заголовки не пишем: там адрес целиком и токен
+            logger.warning(f"Билайн: {reason}, попытка {attempt} из {len(RETRY_DELAYS) + 1}, повтор через "
+                           f"{delay} с ({params['from']} — {params['to']}, offset={params['offset']})")
+            sleep(delay)
+
+
 # Все звонки за период (date_from, date_to — UTC вида "2026-12-23T18:00:00.000Z"), постранично
 def fetch_calls(date_from: str, date_to: str) -> list[dict]:
     # Подгружаем настройки
@@ -63,8 +94,7 @@ def fetch_calls(date_from: str, date_to: str) -> list[dict]:
     offset = 0
     while True:
         params = {"from": date_from, "to": date_to, "offset": offset, "limit": CALLS_PAGE_SIZE}
-        response = requests.get(url, params=params, headers=headers, timeout=60)
-        response.raise_for_status()
+        response = _get_page(url, params, headers)
         page, total = _calls_page(response.json())
         calls += page
         offset += len(page)
@@ -72,6 +102,7 @@ def fetch_calls(date_from: str, date_to: str) -> list[dict]:
             break
         if not page:
             raise BeelineApiError(f"получено звонков {offset} из {total}")
+        sleep(REQUEST_PAUSE)
     logger.info(f"Получено звонков из Билайна: {len(calls)} ({date_from} — {date_to})")
     return calls
 

@@ -2,6 +2,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+import requests
 from pydantic import SecretStr
 from sqlalchemy import select
 
@@ -570,7 +571,9 @@ def test_create_call_stats(products_session, schedule):
     stats = create_call_stats(products_session, DAY, MANAGERS, fetcher=fetcher, opener=lambda: spreadsheet,
                               now=datetime(2026, 12, 24, 0, 15, tzinfo=OMSK))
 
-    assert periods == [("2026-12-21T18:00:00.000Z", "2026-12-23T18:15:00.000Z")]
+    assert periods == [("2026-12-21T18:00:00.000Z", "2026-12-22T18:00:00.000Z"),
+                       ("2026-12-22T18:00:00.000Z", "2026-12-23T18:00:00.000Z"),
+                       ("2026-12-23T18:00:00.000Z", "2026-12-23T18:15:00.000Z")]
     assert (stats.work_total, stats.work_received, stats.sheets_error) == (8, 7, None)
     assert [m.worked for m in stats.managers] == [True, True, False]
     sheet = spreadsheet.sheet
@@ -615,15 +618,15 @@ def fake_api(monkeypatch, pages):
 
 def test_fetch_calls_pages(monkeypatch):
     def page(offset):
-        calls = [{"keyId": str(i)} for i in range(offset, min(offset + 1000, 2500))]
+        calls = [{"keyId": str(i)} for i in range(offset, min(offset + 200, 2500))]
         return {"payload": {"type": "LOG", "totalCount": 2500, "records": calls}}
 
     made = fake_api(monkeypatch, page)
 
     assert len(beeline.fetch_calls("from", "to")) == 2500
-    assert [params["offset"] for _, params, _ in made] == [0, 1000, 2000]
+    assert [params["offset"] for _, params, _ in made] == list(range(0, 2500, 200))
     assert made[0][0] == "https://example.test/napis/v3/statistics/recordsChart"
-    assert made[0][1] == {"from": "from", "to": "to", "offset": 0, "limit": 1000}
+    assert made[0][1] == {"from": "from", "to": "to", "offset": 0, "limit": 200}
     assert made[0][2] == 60
 
 
@@ -653,3 +656,76 @@ def test_fetch_calls_bad_answer(monkeypatch, body):
 
     with pytest.raises(beeline.BeelineApiError):
         beeline.fetch_calls("from", "to")
+
+
+# ---------- Повторы и разбиение по суткам ----------
+
+# Ответы requests.get по очереди: исключение — бросается, число — HTTP-статус (200 — пустой журнал)
+def flaky_api(monkeypatch, *answers):
+    fake_api(monkeypatch, lambda offset: None)
+    left, made, pauses = list(answers), [], []
+
+    def fake_get(url, params, headers, timeout):
+        made.append(dict(params))
+        answer = left.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+
+        def raise_for_status():
+            if answer >= 400:
+                raise requests.HTTPError(response=SimpleNamespace(status_code=answer))
+
+        body = {"payload": {"type": "LOG", "totalCount": 0, "records": []}}
+        return SimpleNamespace(raise_for_status=raise_for_status, json=lambda: body)
+
+    monkeypatch.setattr(beeline.requests, "get", fake_get)
+    monkeypatch.setattr(beeline, "sleep", pauses.append)
+    return made, pauses
+
+
+@pytest.mark.parametrize("failure", [requests.exceptions.SSLError("eof"), requests.Timeout("долго"),
+                                     requests.exceptions.ChunkedEncodingError("обрыв"), 500])
+def test_fetch_calls_retries(monkeypatch, failure):
+    made, pauses = flaky_api(monkeypatch, failure, 200)
+
+    assert beeline.fetch_calls("from", "to") == []
+    assert len(made) == 2
+    assert pauses == [5]
+
+
+def test_fetch_calls_no_retry_on_403(monkeypatch):
+    made, pauses = flaky_api(monkeypatch, 403)
+
+    with pytest.raises(requests.HTTPError):
+        beeline.fetch_calls("from", "to")
+    assert (len(made), pauses) == (1, [])
+
+
+@pytest.mark.parametrize("failure, error", [(requests.exceptions.SSLError("eof"), requests.exceptions.SSLError),
+                                            (502, requests.HTTPError)])
+def test_fetch_calls_gives_up(monkeypatch, failure, error):
+    made, pauses = flaky_api(monkeypatch, failure, failure, failure)
+
+    with pytest.raises(error):
+        beeline.fetch_calls("from", "to")
+    assert (len(made), pauses) == (3, [5, 15])
+
+
+def test_fetch_by_days_skips_future(monkeypatch):
+    periods = []
+
+    call_stats.fetch_by_days(DAY, DAY + timedelta(days=2), datetime(2026, 12, 24, 0, 0, tzinfo=OMSK),
+                             lambda a, b: periods.append((a, b)) or [])
+
+    assert periods == [("2026-12-22T18:00:00.000Z", "2026-12-23T18:00:00.000Z")]
+
+
+def test_create_call_stats_dedupes(products_session, monkeypatch):
+    saved = []
+    monkeypatch.setattr(call_stats, "load_month_schedule", lambda year, month: {})
+    monkeypatch.setattr(call_stats, "save_calls", lambda session, calls: saved.extend(calls))
+
+    create_call_stats(products_session, DAY, MANAGERS, fetcher=lambda a, b: [incoming("same", 10, 0, "9000000001")],
+                      opener=lambda: FakeSpreadsheet(), now=datetime(2026, 12, 26, tzinfo=OMSK))
+
+    assert [call["key_id"] for call in saved] == ["same"]

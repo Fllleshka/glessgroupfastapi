@@ -27,3 +27,9 @@ def task_runs(monkeypatch):
 
     monkeypatch.setattr(dashboard_db, "log_run", fake_log_run)
     return runs
+
+
+# Паузы и повторы запросов к Билайну в тестах не ждём
+@pytest.fixture(autouse=True)
+def no_beeline_sleep(monkeypatch):
+    monkeypatch.setattr("services.beeline.sleep", lambda seconds: None)
